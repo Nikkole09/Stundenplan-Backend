@@ -25,7 +25,7 @@ import java.math.BigDecimal;
  * @author Khawla Yousef
  */
 @RestController
-@RequestMapping("/api/dashboard")
+@RequestMapping("/api/dashboard")//hier definiere ich mein Controller und die basis-URL meiner API
 public class DashboardController {
 
     private final CurrentUserService currentUserService;
@@ -46,7 +46,7 @@ public class DashboardController {
      */
     @GetMapping
     public DashboardResponse getDashboard(Authentication authentication) {
-        Benutzerkonto user = currentUserService.requireUser(authentication);
+        Benutzerkonto user = currentUserService.requireUser(authentication);//ruft (CurrentUser)Service findet die angemeldete studentin
 
         DashboardUser dashboardUser = new DashboardUser(
                 user.getId(),
@@ -89,7 +89,7 @@ public class DashboardController {
     public ResponseEntity<Void> finishOnboarding(
             Authentication authentication) {
         Benutzerkonto user = currentUserService.requireUser(authentication);
-        onboardingService.finishOnboarding(user);// Auf "erledigt" setzen
+        onboardingService.finishOnboarding(user);// ruft den onboardingservice
         return ResponseEntity.noContent().build();
     }
 }

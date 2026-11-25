@@ -5,7 +5,12 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.Optional;
 
-// Repository für Speichern und Suchen
-public interface BenutzerkontoRepository extends JpaRepository<Benutzerkonto, Long> {
-    Optional<Benutzerkonto> findByEmail(String email);
+// Repository für Benutzerdaten lesen/Speichern und Suchen (datenbankzugriffe)
+//Spring Boot sind  Standard-CRUD-Methoden wie save(), findById(), findAll(), deleteById())...
+
+// und Spring Data JPA erzeugt daraus automatisch die passende Datenbankabfrage für das Feld email
+
+public interface BenutzerkontoRepository extends JpaRepository<Benutzerkonto, Long> {//spring erstelltdie abfrage autom
+    Optional<Benutzerkonto> findByEmail(String email);          //sucht ein benutzerkonto anhand seiner E-mail optional
+    
 }

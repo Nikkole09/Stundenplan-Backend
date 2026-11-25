@@ -48,12 +48,13 @@ public class DashboardService {
    @Transactional (readOnly = true)
    public List<DashboardModule> loadModules(Benutzerkonto user)
    {
+    //ermittle die studienordung der Studentin,damit nur die passende module laden
      Long studienordnungId = user.getStudienordnung().getId();
 
-     List <Modul> module = modulRepository
+     List <Modul> module = modulRepository //lädt die module
      .findByStudienordnungIdOrderBySemesterAscNummerAsc(studienordnungId);
 
-     Map<Long, Fortschritt> fortschrittNachModul =
+     Map<Long, Fortschritt> fortschrittNachModul =//lädt die persönlicheNoten -> hirim service werden die daten zsm geführt
      fortschrittRepository.findAllForUser(user.getId())
      .stream()
      .collect(Collectors.toMap(f -> f.getModul().getId(), Function.identity()));

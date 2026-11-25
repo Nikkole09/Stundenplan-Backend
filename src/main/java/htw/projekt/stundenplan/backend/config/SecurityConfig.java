@@ -91,8 +91,8 @@ public class SecurityConfig {
         http
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .csrf(csrf -> csrf.disable())
-                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .formLogin(form -> form.disable()) // "Please sign in" ausschalten!
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))//Wir arbeiten stateless mit JWT 
+                .formLogin(form -> form.disable()) // der server speichertkeine login-sitzung sondern
 
                 // HTTP-Statuscodes 401 und 403 unterscheiden
                 .exceptionHandling(exceptions -> exceptions
@@ -114,9 +114,9 @@ public class SecurityConfig {
                         .requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs", "/v3/api-docs/**").permitAll()
                         .requestMatchers("/error").permitAll() // Fehlerbehandlung erlauben
                         .requestMatchers("/api/admin/professors").hasAuthority("ROLE_ADMIN")  // Nur Administratoren dürfen Professorenkonten erstellen
-                        .anyRequest().authenticated()
+                        .anyRequest().authenticated()//alle anderen Routen wie /api/dashboard sind nur mit gültigem JWT erreichbar (login und Reg sind öffenlich)
                 )
         .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
-        return http.build();
+        return http.build(); // hier hängen unsere jwt-filter vor jeden request,damit zuerst tokengepfüft wird
     }
 }

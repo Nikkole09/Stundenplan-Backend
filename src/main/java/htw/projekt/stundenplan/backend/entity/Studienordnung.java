@@ -22,7 +22,7 @@ public class Studienordnung {
     private Long id;
 
     // Eindeutige Kennung der Studienordnung (z.B. "StuPO-2024"), darf nicht null sein
-    @Column(name = "kennung", nullable = false, unique = true, length = 30)
+    @Column(name = "kennung", nullable = false, unique = true, length = 30)//darfs nur einmal geben mit unique
     private String kennung;
 
     // Vollständiger Name der Studienordnung als Textfeld
@@ -35,7 +35,7 @@ public class Studienordnung {
 
     // Gesamte ECTS-Punkte, die für den Abschluss benötigt werden (z.B. 180)
     @Column(name = "gesamt_ects", nullable = false)
-    private Integer gesamtEcts = 180;
+    private Integer gesamtEcts = 180;//wird später in Sprint 3 direkt im Dashboard als LP-Ziel genutzt!)
 
     // Verknüpfung zu allen Modulen, die zu dieser Studienordnung gehören (1-zu-viele)
     @OneToMany(mappedBy = "studienordnung")
