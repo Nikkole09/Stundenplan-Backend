@@ -33,4 +33,9 @@ public interface FortschrittRepository
 List<Fortschritt> findByBenutzerInAndStatus(
         List<Benutzerkonto> benutzer,
         FortschrittStatus status);
+
+// Lädt die Moduleinträge der Studierenden aus der ausgewählten Kohorte.
+List<Fortschritt> findByBenutzerIn(
+        List<Benutzerkonto> benutzer);
+
 }
