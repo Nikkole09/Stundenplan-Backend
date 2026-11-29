@@ -93,7 +93,8 @@ benutzerkontoRepository.findByEmailIgnoreCase(email).isPresent()) {
                 email,
                 passwordEncoder.encode(request.password()),
                 Rolle.ROLE_STUDENT,
-                studienordnung
+                studienordnung,
+                request.studienjahrgang().trim()
         );
 
         Benutzerkonto gespeichert
@@ -103,7 +104,8 @@ benutzerkontoRepository.findByEmailIgnoreCase(email).isPresent()) {
                 gespeichert.getId(),
                 gespeichert.getEmail(),
                 gespeichert.getRolle().name(),
-                studienordnung.getId()
+                studienordnung.getId(),
+                gespeichert.getStudienjahrgang()
         );
     }
 
