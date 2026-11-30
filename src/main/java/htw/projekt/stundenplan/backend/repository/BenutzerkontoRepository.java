@@ -16,4 +16,6 @@ public interface BenutzerkontoRepository extends JpaRepository<Benutzerkonto, Lo
     
     Optional<Benutzerkonto> findByEmailIgnoreCase(String email);
 
+
+Optional<Benutzerkonto> findByBestaetigungsToken(String token);
 }

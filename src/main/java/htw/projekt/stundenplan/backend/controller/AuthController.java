@@ -1,6 +1,7 @@
 
 package htw.projekt.stundenplan.backend.controller;
 
+import java.io.IOException;
 import java.util.Map;
 
 import htw.projekt.stundenplan.backend.dto.auth.AuthResponse;
@@ -11,6 +12,7 @@ import htw.projekt.stundenplan.backend.dto.auth.PasswortResetRequest;
 import htw.projekt.stundenplan.backend.dto.auth.NeuesPasswortRequest;
 import htw.projekt.stundenplan.backend.service.AuthService;
 
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -48,6 +50,16 @@ public class AuthController {
                 authService.login(request);
 
         return ResponseEntity.ok(response);
+    }
+
+    @GetMapping("/bestaetigen")
+    public void bestaetigen(
+            @RequestParam String token,
+            HttpServletResponse response) throws IOException {
+
+        authService.bestaetigeEmail(token);
+
+        response.sendRedirect("http://localhost:4200/anmeldung?bestaetigt=true");
     }
 
     // Passwort-Reset anfordern
