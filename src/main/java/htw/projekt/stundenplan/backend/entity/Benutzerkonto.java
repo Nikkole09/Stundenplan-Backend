@@ -65,10 +65,6 @@ public class Benutzerkonto {
     }
 
 
-    @Column(name = "studienjahrgang", columnDefinition = "TEXT")
-    private String studienjahrgang;
-
-
     protected Benutzerkonto() { // JPA benötigt diesen leeren Konstruktor
     }
 
