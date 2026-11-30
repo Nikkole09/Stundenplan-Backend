@@ -2,8 +2,9 @@ package htw.projekt.stundenplan.backend.repository;
 
 import htw.projekt.stundenplan.backend.entity.Benutzerkonto;
 import org.springframework.data.jpa.repository.JpaRepository;
-
 import java.util.Optional;
+
+
 
 // Repository für Benutzerdaten lesen/Speichern und Suchen (datenbankzugriffe)
 //Spring Boot sind  Standard-CRUD-Methoden wie save(), findById(), findAll(), deleteById())...
@@ -13,4 +14,6 @@ import java.util.Optional;
 public interface BenutzerkontoRepository extends JpaRepository<Benutzerkonto, Long> {//spring erstelltdie abfrage autom
     Optional<Benutzerkonto> findByEmail(String email);          //sucht ein benutzerkonto anhand seiner E-mail optional
     
+    Optional<Benutzerkonto> findByEmailIgnoreCase(String email);
+
 }
