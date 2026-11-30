@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.math.BigDecimal;
 
 /**
  * REST-Endpunkte für die persönliche Dashboard-Übersicht.
@@ -24,7 +25,7 @@ import java.util.List;
  * @author Khawla Yousef
  */
 @RestController
-@RequestMapping("/api/dashboard")
+@RequestMapping("/api/dashboard")//hier definiere ich mein Controller und die basis-URL meiner API
 public class DashboardController {
 
     private final CurrentUserService currentUserService;
@@ -45,7 +46,7 @@ public class DashboardController {
      */
     @GetMapping
     public DashboardResponse getDashboard(Authentication authentication) {
-        Benutzerkonto user = currentUserService.requireUser(authentication);
+        Benutzerkonto user = currentUserService.requireUser(authentication);//ruft (CurrentUser)Service findet die angemeldete studentin
 
         DashboardUser dashboardUser = new DashboardUser(
                 user.getId(),
@@ -57,17 +58,29 @@ public class DashboardController {
         List<DashboardModule> modules = dashboardService.loadModules(user);  // Module der Studienordnung und Fortschritte laden
         List<DashboardSemester> semesters = dashboardService.groupBySemester(modules); // Vorhandene Module nach Semester gruppieren
 
-        // Dashboard-Antwort mit echten Moduldaten zurückgeben
+        // LP aus den echten Modulen berechnen.
+        int completedEcts = dashboardService.calculateCompletedEcts(
+                modules
+        );
+
+        // Das Studienziel stammt aus der Studienordnung.
+        Integer totalEcts = user.getStudienordnung().getGesamtEcts();
+
+        // Notendurchschnitt anhand der bestandenen Module berechnen.
+        BigDecimal weightedAverage =
+                dashboardService.calculateWeightedAverage(modules);
+    
+
+     // Dashboard-Antwort mit echten Moduldaten zurückgeben (davor waren sie auf null)
         return new DashboardResponse(
-                dashboardUser,
-                !user.isDashboardOnboardingDone(),
-                null,
-                null,
-                null,
-                semesters
+            dashboardUser,
+            !user.isDashboardOnboardingDone(),
+            completedEcts,
+            totalEcts,
+            weightedAverage,
+            semesters
         );
     }
-
     /**
      * PATCH-Endpunkt: Wird aufgerufen, wenn die Studentin die Willkommens-Box wegdrückt.
      * Speichert ab, dass das Onboarding erledigt ist.
@@ -76,7 +89,7 @@ public class DashboardController {
     public ResponseEntity<Void> finishOnboarding(
             Authentication authentication) {
         Benutzerkonto user = currentUserService.requireUser(authentication);
-        onboardingService.finishOnboarding(user);// Auf "erledigt" setzen
+        onboardingService.finishOnboarding(user);// ruft den onboardingservice
         return ResponseEntity.noContent().build();
     }
 }

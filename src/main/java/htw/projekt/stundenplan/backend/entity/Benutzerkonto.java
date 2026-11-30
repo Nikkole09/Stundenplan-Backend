@@ -40,6 +40,11 @@ public class Benutzerkonto {
     @Column(name = "passwort_aendern_pflicht", nullable = false)
     private boolean passwortAendernPflicht = false;
 
+
+    @Column(name = "studienjahrgang", columnDefinition = "TEXT")
+    private String studienjahrgang;
+
+
     // Speichert als (true) oder (false), ob die Studentin 
     // die Willkommens-Box auf dem Dashboard schon erledigt hat.
     // Standard ist false (sie muss die Box also noch sehen).
@@ -59,8 +64,6 @@ public class Benutzerkonto {
         this.dashboardOnboardingDone = dashboardOnboardingDone;
     }
 
-    @Column(name = "studienjahrgang", columnDefinition = "TEXT")
-    private String studienjahrgang;
 
     protected Benutzerkonto() { // JPA benötigt diesen leeren Konstruktor
     }

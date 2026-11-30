@@ -14,7 +14,7 @@ import java.util.List;
 @Entity // Diese klasse wird von jpa als datenbanktabelle erkannt
 @Table(name = "modul", uniqueConstraints = {
         // Gleiche Modulnummern sind in verschiedenen Studienordnungen erlaubt(z. B. "B34")
-        // aber nicht zweimal in derselben Studienordnung
+        // aber nicht zweimal in derselben Studienordnung deswegen unique
         @UniqueConstraint(
                 name = "uk_modul_ordnung_nummer",
                 columnNames = {"studienordnung_id", "nummer"}
@@ -46,9 +46,8 @@ public class Modul {
     private Integer ects; // ECTS-Punkte des Moduls
 
     // Liste der Unterteile dieses Moduls (z. B. Vorlesung, Übung)
-    // Wenn das Modul gelöscht wird, werden auch seine Teile gelöscht (Cascade/OrphanRemoval)
-    @OneToMany(mappedBy = "modul", cascade = CascadeType.ALL,
-            orphanRemoval = true)
+    @OneToMany(mappedBy = "modul", cascade = CascadeType.ALL,    // Wenn das Modul gelöscht wird, werden auch seine Teile gelöscht (Cascade/OrphanRemoval)
+            orphanRemoval = true) //modulteil wird aus liste teile entfernt,wird autom aus db gelöscht 
     private List<ModulTeil> teile = new ArrayList<>(); // Ein Modul kann mehrere Teile haben
 
     protected Modul() { //Standard-Konstruktor für Java/JPA
