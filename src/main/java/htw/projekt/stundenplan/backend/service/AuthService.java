@@ -18,4 +18,6 @@ public interface AuthService {
             String token,
             String neuesPasswort
     );
+
+    String bestaetigeEmail(String token);
 }

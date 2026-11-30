@@ -30,7 +30,7 @@ public class DashboardOnboardingService {
     //Setzt den Wert auf true und speichert den User in der Datenbank ab.
     @Transactional
     public void finishOnboarding(Benutzerkonto user) {
-        user.setDashboardOnboardingDone(true);
+        user.setDashboardOnboardingDone(true); //hier wird der status auf true geändert und speichert die änderung über Repo in der DB
         benutzerkontoRepository.save(user);
     }
 }

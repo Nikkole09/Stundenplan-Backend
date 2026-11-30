@@ -5,10 +5,12 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -43,6 +45,8 @@ public class AuthServiceImpl implements AuthService {
     private final PasswortResetTokenRepository resetTokenRepository;
     private final PasswortResetMailService resetMailService;
 
+    private final EmailService emailService;
+
     private final SecureRandom secureRandom = new SecureRandom();
 
     public AuthServiceImpl(
@@ -51,7 +55,8 @@ public class AuthServiceImpl implements AuthService {
             PasswordEncoder passwordEncoder,
             JwtTokenProvider jwtTokenProvider,
             PasswortResetTokenRepository resetTokenRepository,
-            PasswortResetMailService resetMailService) {
+            PasswortResetMailService resetMailService,
+            EmailService emailService) {
 
         this.benutzerkontoRepository = benutzerkontoRepository;
         this.studienordnungRepository = studienordnungRepository;
@@ -59,6 +64,7 @@ public class AuthServiceImpl implements AuthService {
         this.jwtTokenProvider = jwtTokenProvider;
         this.resetTokenRepository = resetTokenRepository;
         this.resetMailService = resetMailService;
+        this.emailService = emailService;
     }
 
     // ------------------------------------
@@ -97,8 +103,21 @@ benutzerkontoRepository.findByEmailIgnoreCase(email).isPresent()) {
                 request.studienjahrgang().trim()
         );
 
+        benutzerkonto.setAktiv(false);
+
+        // Bestätigungs-Token erzeugen, 24 Stunden gültig
+        String bestaetigungsToken = UUID.randomUUID().toString();
+        benutzerkonto.setBestaetigungsToken(bestaetigungsToken);
+        benutzerkonto.setTokenAblaufzeit(LocalDateTime.now().plusHours(24));
+
         Benutzerkonto gespeichert
                 = benutzerkontoRepository.save(benutzerkonto);
+
+        emailService.sendBestaetigungsMail(
+                gespeichert.getEmail(),
+                gespeichert.getName(),
+                bestaetigungsToken
+        );
 
         return new RegisterResponse(
                 gespeichert.getId(),
@@ -129,10 +148,19 @@ benutzerkontoRepository.findByEmailIgnoreCase(email).isPresent()) {
                                 )
                         );
 
-        if (!benutzerkonto.getAktiv()
-                || !passwordEncoder.matches(
-                        request.password(),
-                        benutzerkonto.getPasswordHash())) {
+        // Erst prüfen: Ist das Konto bestätigt?
+        if (!benutzerkonto.getAktiv()) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Bitte erst HTW-Mail bestätigen!"
+            );
+        }
+
+            // Dann prüfen: Ist das Passwort richtig?
+            if (!passwordEncoder.matches(
+                    request.password(),
+                    benutzerkonto.getPasswordHash()))
+            {
 
             throw new ResponseStatusException(
                     HttpStatus.UNAUTHORIZED,
@@ -150,6 +178,31 @@ benutzerkontoRepository.findByEmailIgnoreCase(email).isPresent()) {
                 List.of(benutzerkonto.getRolle().name())
         );
     }
+
+        @Override
+        @Transactional
+        public String bestaetigeEmail(String token) {
+            Benutzerkonto benutzerkonto = benutzerkontoRepository
+                    .findByBestaetigungsToken(token)
+                    .orElseThrow(() -> new ResponseStatusException(
+                            HttpStatus.BAD_REQUEST,
+                            "Ungültiger oder abgelaufener Bestätigungs-Token"
+                    ));
+
+            if (benutzerkonto.getTokenAblaufzeit() == null
+                    || !benutzerkonto.getTokenAblaufzeit().isAfter(LocalDateTime.now())) {
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "Ungültiger oder abgelaufener Bestätigungs-Token"
+                );
+            }
+
+            benutzerkonto.setAktiv(true);
+            benutzerkonto.setBestaetigungsToken(null);
+            benutzerkonto.setTokenAblaufzeit(null);
+            benutzerkontoRepository.save(benutzerkonto);
+            return "E-Mail erfolgreich bestaetigt. Du kannst dich jetzt auf der Anmeldung einloggen!";
+        }
 
     // ------------------------------------
     // Neu: Passwort-Reset anfordern

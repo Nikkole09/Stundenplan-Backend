@@ -37,11 +37,12 @@ public class CurrentUserService {
                     "Benutzer ist nicht angemeldet"
             );
         }
-
+        //email der angemeldeten Studentin auslesen
+        //und  das passende Konto über das Repository suchen
         return benutzerkontoRepository.findByEmail(authentication.getName())
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.UNAUTHORIZED,
-                        "Benutzerkonto nicht gefunden"
+                        "Benutzerkonto nicht gefunden" //kein konto kommt 401fehler
                 ));
     }
 }
