@@ -9,6 +9,8 @@ package htw.projekt.stundenplan.backend.entity;
 import jakarta.persistence.*;
 import htw.projekt.stundenplan.backend.enums.Rolle;
 
+import java.time.LocalDateTime;
+
 @Entity
 @Table(name = "Benutzerkonto")
 public class Benutzerkonto {
@@ -36,6 +38,12 @@ public class Benutzerkonto {
     private Studienordnung studienordnung;
     @Column(nullable = false)
     private boolean aktiv = true;
+
+    @Column(name = "bestaetigungs_token", columnDefinition = "TEXT")
+    private String bestaetigungsToken;
+
+    @Column(name = "token_ablaufzeit")
+    private LocalDateTime tokenAblaufzeit;
 
     @Column(name = "passwort_aendern_pflicht", nullable = false)
     private boolean passwortAendernPflicht = false;
@@ -103,6 +111,26 @@ public class Benutzerkonto {
 
     public boolean getAktiv() {
         return aktiv;
+    }
+
+    public void setAktiv(boolean aktiv) {
+        this.aktiv = aktiv;
+    }
+
+    public String getBestaetigungsToken() {
+        return bestaetigungsToken;
+    }
+
+    public void setBestaetigungsToken(String bestaetigungsToken) {
+        this.bestaetigungsToken = bestaetigungsToken;
+    }
+
+    public LocalDateTime getTokenAblaufzeit() {
+        return tokenAblaufzeit;
+    }
+
+    public void setTokenAblaufzeit(LocalDateTime tokenAblaufzeit) {
+        this.tokenAblaufzeit = tokenAblaufzeit;
     }
 
     public boolean getPasswortAendernPflicht() {
