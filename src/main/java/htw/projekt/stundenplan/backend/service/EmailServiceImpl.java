@@ -18,9 +18,6 @@ public class EmailServiceImpl implements EmailService {
     @Value("${SMTP_FROM}")
     private String absender;
 
-    @Value("${app.frontend-url:http://localhost:4200}")
-    private String frontendUrl;
-
     public EmailServiceImpl(JavaMailSender mailSender) {
         this.mailSender = mailSender;
     }
@@ -34,7 +31,7 @@ public class EmailServiceImpl implements EmailService {
      */
     @Override
     public void sendBestaetigungsMail(String email, String name, String token) {
-        String link = frontendUrl + "/bestaetigen?token=" + token;
+        String link = "http://localhost:8080/api/auth/bestaetigen?token=" + token;
 
         SimpleMailMessage mail = new SimpleMailMessage();
         mail.setFrom(absender);
