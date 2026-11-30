@@ -1,4 +1,11 @@
 package htw.projekt.stundenplan.backend.service;
+import htw.projekt.stundenplan.backend.enums.Rolle;
+import htw.projekt.stundenplan.backend.entity.WahlpflichtAuswahl;
+import htw.projekt.stundenplan.backend.entity.FortschrittId;
+import java.util.Map;
+import java.util.HashMap;
+import htw.projekt.stundenplan.backend.entity.WahlpflichtOption;
+import htw.projekt.stundenplan.backend.repository.WahlpflichtOptionRepository;
 import htw.projekt.stundenplan.backend.repository.WahlpflichtAuswahlRepository;
 import htw.projekt.stundenplan.backend.dto.SemesterStatistikDTO;
 import htw.projekt.stundenplan.backend.entity.Modul;
@@ -29,18 +36,38 @@ public class StatistikService {
     private final FortschrittRepository fortschrittRepository;
     private final ModulRepository modulRepository;
     private final WahlpflichtAuswahlRepository wahlpflichtAuswahlRepository;
+    private final WahlpflichtOptionRepository wahlpflichtOptionRepository;
+
+    // Lädt die Studierenden des ausgewählten Jahrgangs.
+private List<Benutzerkonto> ladeStudierende(String kohorte) {
+    return benutzerkontoRepository.findByStudienjahrgangAndRolle(
+            kohorte, Rolle.ROLE_STUDENT);
+}
+
+// Lädt die Moduleinträge der Studierenden.
+private List<Fortschritt> ladeEintraege(
+        List<Benutzerkonto> studierende) {
+
+    if (studierende.isEmpty()) {
+        return List.of();
+    }
+
+    return fortschrittRepository.findByBenutzerIn(studierende);
+}
 
     // Spring übergibt die Repositories für Benutzerkonten, Fortschritte und Module.
     public StatistikService(
             BenutzerkontoRepository benutzerkontoRepository,
             FortschrittRepository fortschrittRepository,
             ModulRepository modulRepository,
-            WahlpflichtAuswahlRepository wahlpflichtAuswahlRepository) {
+            WahlpflichtAuswahlRepository wahlpflichtAuswahlRepository,
+            WahlpflichtOptionRepository wahlpflichtOptionRepository) {
 
-         this.benutzerkontoRepository = benutzerkontoRepository;
+        this.benutzerkontoRepository = benutzerkontoRepository;
         this.fortschrittRepository = fortschrittRepository;
         this.modulRepository = modulRepository;
         this.wahlpflichtAuswahlRepository = wahlpflichtAuswahlRepository;
+        this.wahlpflichtOptionRepository = wahlpflichtOptionRepository;
     }
 
     // Berechnet den Studienfortschritt der ganzen Kohorte in Prozent.
@@ -145,7 +172,8 @@ long bestandeneEcts = 0;
 
 // // Zählt die vorgesehenen Module und ECTS pro Semester.
 for (Benutzerkonto person : teilnehmende) {
-    List<Modul> module = modulRepository.findByStudienordnungId(
+    // Lädt die benötigten Module für diese Studentin.
+    List<Modul> module = ladeVorgeseheneModule(
             person.getStudienordnung().getId());
 
     for (Modul modul : module) {
@@ -176,4 +204,103 @@ return new SemesterStatistikDTO(
         semester, fortschritt, bestandeneKurse, teilnehmende.size());
 }
 
+// Lädt die benötigten Module der Studienordnung.
+private List<Modul> ladeVorgeseheneModule(Long studienordnungId) {
+
+    List<Modul> module =
+            modulRepository.findByStudienordnungId(studienordnungId);
+
+    List<WahlpflichtOption> optionen = wahlpflichtOptionRepository
+            .findBySlotModulStudienordnungId(studienordnungId);
+
+    Set<Long> wahlModuleIds = new HashSet<>();
+    Set<Long> platzIds = new HashSet<>();
+
+    // Merkt sich die Wahlpflichtplätze und ihre Auswahlmöglichkeiten.
+    for (WahlpflichtOption option : optionen) {
+        platzIds.add(option.getSlotModul().getId());
+        wahlModuleIds.add(option.getWahlModul().getId());
     }
+
+    List<Modul> ergebnis = new ArrayList<>();
+
+    // Behält normale Module und Wahlpflichtplätze.
+    for (Modul modul : module) {
+        if (!wahlModuleIds.contains(modul.getId())
+                || platzIds.contains(modul.getId())) {
+            ergebnis.add(modul);
+        }
+    }
+
+    return ergebnis;
+}
+
+// Ordnet gewählte Wahlpflichtmodule ihren Plätzen zu.
+private List<Fortschritt> ordneWahlpflichtZu(
+    List<Benutzerkonto> studierende,
+    List<Fortschritt> eintraege) {
+
+Map<FortschrittId, Fortschritt> nachId = new HashMap<>();
+
+// Merkt sich die vorhandenen Einträge.
+for (Fortschritt eintrag : eintraege) {
+    nachId.put(eintrag.getId(), eintrag);
+}
+
+List<WahlpflichtAuswahl> auswahl =
+        wahlpflichtAuswahlRepository.findByBenutzerIn(studierende);
+
+for (WahlpflichtAuswahl wahl : auswahl) {
+    FortschrittId wahlId = new FortschrittId(
+            wahl.getBenutzer().getId(),
+            wahl.getWahlModul().getId());
+
+    Fortschritt eintrag = nachId.remove(wahlId);
+
+    if (eintrag != null) {
+        // Übernimmt den Status für den Wahlpflichtplatz.
+        Fortschritt platzEintrag = new Fortschritt(
+                wahl.getBenutzer(), wahl.getSlotModul());
+
+        platzEintrag.setStatus(eintrag.getStatus());
+        nachId.put(platzEintrag.getId(), platzEintrag);
+    }
+}
+
+return new ArrayList<>(nachId.values());
+}
+
+// Behält nur Einträge zu den benötigten Modulen.
+private List<Fortschritt> filterePassendeEintraege(
+    List<Benutzerkonto> studierende,
+    List<Fortschritt> eintraege) {
+
+List<Fortschritt> ergebnis = new ArrayList<>();
+
+for (Benutzerkonto person : studierende) {
+    List<Modul> module = ladeVorgeseheneModule(
+            person.getStudienordnung().getId());
+
+    Set<Long> modulIds = new HashSet<>();
+
+    // Merkt sich die benötigten Module dieser Studentin.
+    for (Modul modul : module) {
+        modulIds.add(modul.getId());
+    }
+
+    // Übernimmt ihre passenden Moduleinträge.
+    for (Fortschritt eintrag : eintraege) {
+        if (eintrag.getBenutzer().getId().equals(person.getId())
+                && modulIds.contains(eintrag.getModul().getId())) {
+            ergebnis.add(eintrag);
+        }
+    }
+}
+
+return ergebnis;
+}
+
+}
+
+
+    
