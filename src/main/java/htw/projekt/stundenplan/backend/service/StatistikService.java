@@ -1,4 +1,7 @@
 package htw.projekt.stundenplan.backend.service;
+import htw.projekt.stundenplan.backend.dto.StatistikDTO;
+import org.springframework.transaction.annotation.Transactional;
+import java.util.TreeSet;
 import htw.projekt.stundenplan.backend.enums.Rolle;
 import htw.projekt.stundenplan.backend.entity.WahlpflichtAuswahl;
 import htw.projekt.stundenplan.backend.entity.FortschrittId;
@@ -69,6 +72,48 @@ private List<Fortschritt> ladeEintraege(
         this.wahlpflichtAuswahlRepository = wahlpflichtAuswahlRepository;
         this.wahlpflichtOptionRepository = wahlpflichtOptionRepository;
     }
+    // Berechnet die gesamte Statistik der ausgewählten Kohorte.
+@Transactional(readOnly = true)
+public StatistikDTO getStatistik(String kohorte) {
+
+    List<Benutzerkonto> studierende = ladeStudierende(kohorte);
+
+    if (studierende.isEmpty()) {
+        return new StatistikDTO(kohorte, 0, List.of());
+    }
+
+    // Lädt und prüft die Moduleinträge.
+    List<Fortschritt> eintraege = ladeEintraege(studierende);
+    eintraege = ordneWahlpflichtZu(studierende, eintraege);
+    eintraege = filterePassendeEintraege(studierende, eintraege);
+
+    // Berechnet den gesamten Fortschritt.
+    List<Benutzerkonto> teilnehmende =
+            findeTeilnehmende(studierende, eintraege);
+
+    double durchschnitt = berechneDurchschnitt(
+            teilnehmende, findeBestandene(eintraege));
+
+    // Sammelt die Fachsemester in der richtigen Reihenfolge.
+    Set<Integer> semesterNummern = new TreeSet<>();
+
+    for (Benutzerkonto person : studierende) {
+        for (Modul modul : ladeVorgeseheneModule(
+                person.getStudienordnung().getId())) {
+            semesterNummern.add(modul.getSemester());
+        }
+    }
+
+    // Erstellt die Semesterliste.
+    List<SemesterStatistikDTO> semesterListe = new ArrayList<>();
+
+    for (Integer semester : semesterNummern) {
+        semesterListe.add(
+                berechneSemester(semester, teilnehmende, eintraege));
+    }
+
+    return new StatistikDTO(kohorte, durchschnitt, semesterListe);
+}
 
     // Berechnet den Studienfortschritt der ganzen Kohorte in Prozent.
     private double berechneDurchschnitt(
