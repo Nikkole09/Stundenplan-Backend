@@ -8,7 +8,5 @@ import java.math.BigDecimal;
  * status: "bestanden"
  * note: 1.3
 */
-public class ModuleStatusRequest {
-    private String status;
-    private BigDecimal note;
+public record ModuleStatusRequest(String status, BigDecimal note) {
 }
