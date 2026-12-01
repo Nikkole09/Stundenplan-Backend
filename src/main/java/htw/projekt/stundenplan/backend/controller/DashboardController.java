@@ -8,13 +8,17 @@ import htw.projekt.stundenplan.backend.service.DashboardOnboardingService;
 import htw.projekt.stundenplan.backend.service.DashboardService;
 import htw.projekt.stundenplan.backend.dto.dashboard.DashboardModule;
 import htw.projekt.stundenplan.backend.dto.dashboard.DashboardSemester;
+import htw.projekt.stundenplan.backend.dto.dashboard.ModuleStatusRequest;
 
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.RequestBody;
 
 import java.util.List;
 import java.math.BigDecimal;
@@ -92,6 +96,21 @@ public class DashboardController {
             Authentication authentication) {
         Benutzerkonto user = currentUserService.requireUser(authentication);
         onboardingService.finishOnboarding(user);// ruft den onboardingservice
+        return ResponseEntity.noContent().build();
+    }
+
+    /**
+     * Aktualisiert den Status eines Moduls.
+     *
+     * Die Benutzeridentität kommt aus der Anmeldung, nicht aus dem Request.
+    */
+   @PutMapping("/modules/{moduleId}/status")
+   public ResponseEntity<Void> updateModuleStatus(
+    Authentication authentication,
+    @PathVariable Long moduleId,
+    @RequestBody ModuleStatusRequest request) {
+        Benutzerkonto user = currentUserService.requireUser(authentication);
+        dashboardService.saveModuleStatus(user, moduleId, request);
         return ResponseEntity.noContent().build();
     }
 }
