@@ -73,9 +73,10 @@ public class DashboardController {
         Integer totalEcts = user.getStudienordnung().getGesamtEcts();
 
         // Notendurchschnitt anhand der bestandenen Module berechnen.
-        BigDecimal weightedAverage =
-                dashboardService.calculateWeightedAverage(modules);
-    
+        BigDecimal weightedAverage = dashboardService.calculateWeightedAverage(modules);
+
+        long plannedSemesters = dashboardService.countPlannedSemesters(user);
+        long plannedModules = dashboardService.countPlannedModules(user);
 
      // Dashboard-Antwort mit echten Moduldaten zurückgeben (davor waren sie auf null)
         return new DashboardResponse(
@@ -84,7 +85,9 @@ public class DashboardController {
             completedEcts,
             totalEcts,
             weightedAverage,
-            semesters
+            semesters,
+            plannedSemesters,
+            plannedModules
         );
     }
     /**
