@@ -1,5 +1,7 @@
 package htw.projekt.stundenplan.backend.security;
-
+import htw.projekt.stundenplan.backend.repository.BenutzerkontoRepository;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import java.util.List;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -13,7 +15,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
-import java.util.ArrayList;
+//import java.util.ArrayList;
 
 /**
  * Prüft bei jedem Request, ob ein gültiges JWT-Token im Authorization-Header mitgeschickt wurde.
@@ -29,15 +31,20 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter
     private final Logger logger = LoggerFactory.getLogger(this.getClass());
     private final JwtTokenProvider jwtTokenProvider;
 
+    private final BenutzerkontoRepository benutzerkontoRepository;
+
     /**
      * Erstellt den Filter mit dem JwtTokenProvider zur Prüfung von Token.
      *
      * @param jwtTokenProvider prüft Token und liest die E-Mail aus dem Token aus
      */
-    public JwtAuthenticationFilter(JwtTokenProvider jwtTokenProvider)
+    public JwtAuthenticationFilter(JwtTokenProvider jwtTokenProvider,
+            BenutzerkontoRepository benutzerkontoRepository)
     {
         this.jwtTokenProvider = jwtTokenProvider;
-    }
+        this.benutzerkontoRepository = benutzerkontoRepository;
+}
+    
 
     /**
      * Wird bei jedem Request einmal aufgerufen.
@@ -54,13 +61,30 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter
 
             if (jwtTokenProvider.validateToken(token)) {
                 String email = jwtTokenProvider.getEmailFromToken(token);
+                // Lädt das Konto zur E-Mail aus dem geprüften Token.
+var konto = benutzerkontoRepository.findByEmailIgnoreCase(email);
 
-                UsernamePasswordAuthenticationToken authentication =
-                        new UsernamePasswordAuthenticationToken(email, null, new ArrayList<>());
-                authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+// Meldet aktive Konten mit ihrer gespeicherten Rolle an.
+if (konto.isPresent() && konto.get().getAktiv()) {
+    var rollen = List.of(new SimpleGrantedAuthority(
+            konto.get().getRolle().name()));
 
-                SecurityContextHolder.getContext().setAuthentication(authentication);
-                logger.info("JWT authentication successful for: {}", email);
+    UsernamePasswordAuthenticationToken authentication =
+            new UsernamePasswordAuthenticationToken(email, null, rollen);
+
+    authentication.setDetails(
+            new WebAuthenticationDetailsSource().buildDetails(request));
+
+    SecurityContextHolder.getContext().setAuthentication(authentication);
+    logger.info("JWT authentication successful for: {}", email);
+}
+
+               // UsernamePasswordAuthenticationToken authentication =
+                //        new UsernamePasswordAuthenticationToken(email, null, new ArrayList<>());
+               // authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+
+               // SecurityContextHolder.getContext().setAuthentication(authentication);
+               // logger.info("JWT authentication successful for: {}", email);
             } else {
                 logger.warn("Invalid JWT token");
             }
