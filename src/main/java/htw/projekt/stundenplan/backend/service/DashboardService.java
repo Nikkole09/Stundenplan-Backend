@@ -14,6 +14,7 @@ import htw.projekt.stundenplan.backend.entity.Modul;
 import htw.projekt.stundenplan.backend.enums.FortschrittStatus;
 import htw.projekt.stundenplan.backend.repository.FortschrittRepository;
 import htw.projekt.stundenplan.backend.repository.ModulRepository;
+import htw.projekt.stundenplan.backend.repository.SemesterplanEintragRepository;
 import htw.projekt.stundenplan.backend.dto.dashboard.DashboardModulePart;
 import htw.projekt.stundenplan.backend.entity.ModulTeil;
 import htw.projekt.stundenplan.backend.dto.dashboard.ModuleStatusRequest;
@@ -36,12 +37,27 @@ import java.math.RoundingMode;
 public class DashboardService {
     private final ModulRepository modulRepository;
     private final FortschrittRepository fortschrittRepository;
+    private final SemesterplanEintragRepository semesterplanRepository;
 
-    public DashboardService( ModulRepository modulRepository, FortschrittRepository fortschrittRepository)
+    public DashboardService( ModulRepository modulRepository, FortschrittRepository fortschrittRepository, SemesterplanEintragRepository semesterplanRepository)
     {
         this.modulRepository = modulRepository;
         this.fortschrittRepository = fortschrittRepository;
+        this.semesterplanRepository = semesterplanRepository;
     }
+
+    // Anzahl der eingeplanten Semester.
+    @Transactional(readOnly = true)
+    public long countPlannedSemesters(Benutzerkonto user) {
+        return semesterplanRepository.countPlannedSemesters(user.getId());
+    }
+
+    // Anzahl der eingeplanten Module.
+    @Transactional(readOnly = true)
+    public long countPlannedModules(Benutzerkonto user) {
+        return semesterplanRepository.countByBenutzerId(user.getId());
+    }
+
 
     /**
      * Lädt alle module aus der Studienordnung der Benutzerin.
