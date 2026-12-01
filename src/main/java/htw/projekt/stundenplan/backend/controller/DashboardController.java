@@ -56,7 +56,9 @@ public class DashboardController {
         );
 
         List<DashboardModule> modules = dashboardService.loadModules(user);  // Module der Studienordnung und Fortschritte laden
-        List<DashboardSemester> semesters = dashboardService.groupBySemester(modules); // Vorhandene Module nach Semester gruppieren
+
+        int semesterCount = user.getStudienordnung().getStandardsemester();
+        List<DashboardSemester> semesters = dashboardService.groupBySemester(modules, semesterCount);
 
         // LP aus den echten Modulen berechnen.
         int completedEcts = dashboardService.calculateCompletedEcts(
