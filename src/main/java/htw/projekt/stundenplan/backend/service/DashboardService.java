@@ -14,12 +14,13 @@ import htw.projekt.stundenplan.backend.entity.Modul;
 import htw.projekt.stundenplan.backend.enums.FortschrittStatus;
 import htw.projekt.stundenplan.backend.repository.FortschrittRepository;
 import htw.projekt.stundenplan.backend.repository.ModulRepository;
+import htw.projekt.stundenplan.backend.dto.dashboard.DashboardModulePart;
+import htw.projekt.stundenplan.backend.entity.ModulTeil;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 
 import java.util.Comparator;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -51,8 +52,14 @@ public class DashboardService {
     //ermittle die studienordung der Studentin,damit nur die passende module laden
      Long studienordnungId = user.getStudienordnung().getId();
 
-     List <Modul> module = modulRepository //lädt die module
-     .findByStudienordnungIdOrderBySemesterAscNummerAsc(studienordnungId);
+     // Alle Module einschließlich ihrer Teilmodule laden.
+     List<Modul> module = modulRepository
+     .findDashboardModulesWithParts(studienordnungId);
+
+     // Nach Semester und Modulnummer sortieren.
+     module.sort(
+        Comparator.comparing(Modul::getSemester)
+        .thenComparing(Modul::getNummer));
 
      Map<Long, Fortschritt> fortschrittNachModul =//lädt die persönlicheNoten -> hirim service werden die daten zsm geführt
      fortschrittRepository.findAllForUser(user.getId())
@@ -74,27 +81,43 @@ public class DashboardService {
     return status == FortschrittStatus.NICHT_BESTANDEN ? "DURCHGEFALLEN" : status.name();
    }
 
-   private DashboardModule toDashboardModule(Modul modul, Fortschritt fortschritt){
-    return new DashboardModule(
-        modul.getId(),
-        modul.getNummer(),
-        modul.getName(),
-        modul.getEcts(),
-        modul.getSemester(),
-        fortschritt == null ? "OFFEN" : toApiStatus(fortschritt.getStatus()),
-        fortschritt == null ? null : fortschritt.getNote());
-   }
+   //Wandelt ein Datenbankmodul in ein Dashboard-DTO um.
+   private DashboardModule toDashboardModule(Modul modul,Fortschritt fortschritt) {
+        // Die Teilmodule werden separat sortiert.
+        List<DashboardModulePart> teile = modul.getTeile()
+        .stream().sorted(Comparator.comparing(ModulTeil::getNummer))
+        .map(teil -> new DashboardModulePart(
+        teil.getNummer(),teil.getName()))
+        .toList();
 
-   // Gruppiert die Module nach ihrem Semester.
-   public List<DashboardSemester> groupBySemester(List<DashboardModule> module) {
-    Map<Integer, List<DashboardModule>> gruppiert = module.stream()
-    .sorted(Comparator.comparing(DashboardModule::semester))
-    .collect(Collectors.groupingBy(
-        DashboardModule::semester,
-        LinkedHashMap::new,
-        Collectors.toList()));
-        return gruppiert.entrySet().stream()
-        .map(e -> new DashboardSemester(e.getKey(), e.getValue())).toList();
+        String status = fortschritt == null? "OFFEN": toApiStatus(fortschritt.getStatus());
+        return new DashboardModule(
+            modul.getId(),
+            modul.getNummer(),
+            modul.getName(),
+            modul.getEcts(),
+            modul.getSemester(),
+            status,
+            fortschritt == null ? null : fortschritt.getNote(),
+            teile
+        );
+    }
+
+    /**
+    * Erstellt die Semesterübersicht anhand der Regelstudienzeit.
+    *
+    * Alle vorgesehenen Semester werden angezeigt, auch wenn in der Datenbank noch keine Module
+    * für ein Semester hinterlegt sind.
+    */
+   public List<DashboardSemester> groupBySemester(List<DashboardModule> module, int semesterCount) 
+   {
+    return java.util.stream.IntStream.rangeClosed(1, semesterCount)
+    .mapToObj(semester -> {List<DashboardModule> semesterModules = module.stream()
+        .filter(modul -> modul.semester() == semester).toList();
+        return new DashboardSemester(
+            semester, semesterModules);
+        })
+        .toList();
     }
 
     /**
