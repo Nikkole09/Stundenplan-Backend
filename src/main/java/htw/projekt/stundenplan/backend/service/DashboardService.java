@@ -16,8 +16,12 @@ import htw.projekt.stundenplan.backend.repository.FortschrittRepository;
 import htw.projekt.stundenplan.backend.repository.ModulRepository;
 import htw.projekt.stundenplan.backend.dto.dashboard.DashboardModulePart;
 import htw.projekt.stundenplan.backend.entity.ModulTeil;
+import htw.projekt.stundenplan.backend.dto.dashboard.ModuleStatusRequest;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 
 
 import java.util.Comparator;
@@ -176,5 +180,67 @@ public BigDecimal calculateWeightedAverage(
 private boolean isPassed(DashboardModule modul) {
 
     return "BESTANDEN".equals(modul.status());
+}
+
+/**
+ * Speichert den Status eines Moduls.
+ *
+ * Es dürfen nur Module aus der eigenen Studienordnung
+ * verändert werden.
+*/
+@Transactional
+public void saveModuleStatus(Benutzerkonto user, Long moduleId, ModuleStatusRequest request) {
+    // Benutzer muss eine Studienordnung besitzen.
+    if (user.getStudienordnung() == null) {
+        throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Keine Studienordnung zugeordnet.");
+    }
+
+    // Modul aus der Datenbank laden.
+    Modul modul = modulRepository.findById(moduleId)
+    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Modul nicht gefunden."));
+
+    // Prüfen, ob das Modul zur Studienordnung gehört.
+    if (!modul.getStudienordnung().getId().equals(user.getStudienordnung().getId())) {
+        throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Dieses Modul gehört nicht zur Studienordnung.");
+    }
+
+    // API-Status in Datenbankstatus übersetzen.
+    FortschrittStatus status;
+
+    try {
+        String requestedStatus = request.status();
+        if ("DURCHGEFALLEN".equals(requestedStatus)) {
+            status = FortschrittStatus.NICHT_BESTANDEN;
+        } else {
+            status = FortschrittStatus.valueOf(requestedStatus);
+        }
+
+    } catch (IllegalArgumentException | NullPointerException _) {
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Ungültiger Modulstatus.");
+    }
+
+    // Note prüfen.
+    BigDecimal note = request.note();
+
+    if (note != null && (note.compareTo(BigDecimal.ONE) < 0 || note.compareTo(new BigDecimal("5.0")) > 0)) {
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Die Note muss zwischen 1,0 und 5,0 liegen.");
+    }
+
+    // Nur bestandene Module erhalten eine Note.
+    if (status != FortschrittStatus.BESTANDEN) {
+        note = null;
+    }
+
+    // Bereits vorhandenen Fortschritt laden.
+    Fortschritt fortschritt = fortschrittRepository
+    .findById(new htw.projekt.stundenplan.backend.entity.FortschrittId(
+        user.getId(), moduleId))
+        .orElseGet(() -> new Fortschritt(user, modul));
+
+    // Änderungen speichern.
+    fortschritt.setStatus(status);
+    fortschritt.setNote(note);
+
+    fortschrittRepository.save(fortschritt);
 }
 }
