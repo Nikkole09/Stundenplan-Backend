@@ -67,9 +67,9 @@ public class DashboardService {
      .collect(Collectors.toMap(f -> f.getModul().getId(), Function.identity()));
 
      return module.stream()
-     .map(modul -> toDashboardModule
-        (modul, fortschrittNachModul.get(modul.getId())))
-        .toList();
+     .filter(modul -> !modul.getNummer().matches("(?i)WP\\d+")) //Separate WP-Katalogeinträge nicht als Pflicht anzeigen.
+     .map(modul -> toDashboardModule(modul, fortschrittNachModul.get(modul.getId())))
+     .toList();
    }
 
    // Übersetzt den Datenbankstatus in den verdtändlichen API-Status
