@@ -2,6 +2,7 @@
 package htw.projekt.stundenplan.backend.controller;
 
 import htw.projekt.stundenplan.backend.dto.ProfessorCreateRequest;
+import htw.projekt.stundenplan.backend.dto.ProfessorCreateResponse;
 import htw.projekt.stundenplan.backend.service.ProfessorService;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -12,6 +13,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 
 import jakarta.validation.Valid;
 
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -42,20 +44,22 @@ public class AdminController {
      * Erstellt ein neues Professorenkonto.
      *
      * @param request Name und E-Mail des Professors
-     * @return ID des neu erstellten Kontos
+     * @return ID und Initialpasswort des neu erstellten Kontos
      */
     @Operation(
         summary = "Professorenkonto erstellen",
         description = "Erstellt ein neues Professorenkonto "
             + "mit der Rolle ROLE_PROF. "
+            + "Das Initialpasswort wird einmalig zurückgegeben. "
             + "Beim ersten Login muss das Passwort geändert werden. "
             + "Nur Administratorinnen dürfen diesen Endpunkt aufrufen."
     )
+
     @SecurityRequirement(name = "bearerAuth")
     @ApiResponses(value = {
         @ApiResponse(
             responseCode = "201",
-            description = "Professorenkonto erfolgreich erstellt"
+            description = "Professorenkonto erfolgreich erstellt, ID und Initialpasswort zurückgegeben"
         ),
         @ApiResponse(
             responseCode = "400",
@@ -74,14 +78,19 @@ public class AdminController {
             description = "E-Mail-Adresse bereits registriert"
         )
     })
-    @PostMapping("/professors")
-    public ResponseEntity<Long> createProfessor(
+
+     @PostMapping("/professors")
+    public ResponseEntity<ProfessorCreateResponse> createProfessor(
             @Valid @RequestBody ProfessorCreateRequest request) {
 
-        Long professorId = professorService.createProfessor(request);
+        // Professorenkonto erstellen und Antwortdaten erhalten
+        ProfessorCreateResponse response =
+                professorService.createProfessor(request);
 
+        // ID und Initialpasswort zurückgeben, ohne die Antwort zu cachen
         return ResponseEntity
                 .status(HttpStatus.CREATED)
-                .body(professorId);
+                .cacheControl(CacheControl.noStore())
+                .body(response);
     }
 }

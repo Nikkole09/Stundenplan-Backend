@@ -11,6 +11,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.server.ResponseStatusException;
 
 import htw.projekt.stundenplan.backend.dto.ProfessorCreateRequest;
+import htw.projekt.stundenplan.backend.dto.ProfessorCreateResponse;
 import htw.projekt.stundenplan.backend.entity.Benutzerkonto;
 import htw.projekt.stundenplan.backend.enums.Rolle;
 import htw.projekt.stundenplan.backend.repository.BenutzerkontoRepository;
@@ -64,9 +65,9 @@ class ProfessorServiceImplTest {
         return request;
     }
 
-    // Prüft die sichere Speicherung des Initialpassworts
+    // Prüft die sichere Speicherung und Rückgabe des Initialpassworts
     @Test
-    void initialpasswortWirdSicherGehasht() {
+    void initialpasswortWirdSicherGehashtUndZurueckgegeben() {
 
         when(passwordGenerator.generatePassword())
                 .thenReturn(TESTPASSWORT);
@@ -82,8 +83,9 @@ class ProfessorServiceImplTest {
         when(benutzerkontoRepository.save(any(Benutzerkonto.class)))
                 .thenReturn(gespeichert);
 
-        // Professorenkonto erstellen
-        Long professorId = professorService.createProfessor(erstelleAnfrage());
+        // Professorenkonto erstellen und Antwortdaten erhalten
+        ProfessorCreateResponse response =
+                professorService.createProfessor(erstelleAnfrage());
 
         // Das zur Speicherung übergebene Konto abfangen
         ArgumentCaptor<Benutzerkonto> captor =
@@ -108,7 +110,10 @@ class ProfessorServiceImplTest {
         assertTrue(professor.getPasswortAendernPflicht());
 
         // Prüfen, dass die Konto-ID zurückgegeben wird
-        assertEquals(1L, professorId);
+        assertEquals(1L, response.getId());
+
+        // Prüfen, dass das generierte Initialpasswort zurückgegeben wird
+        assertEquals(TESTPASSWORT, response.getInitialPassword());
     }
 
     // Prüft, dass bereits registrierte E-Mail-Adressen abgelehnt werden
