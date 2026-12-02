@@ -194,4 +194,89 @@ void wahlpflichtmodulWirdNichtDoppeltGezaehlt() {
     assertEquals(100.0, semester.bestandeneKurse(), 0.001);
     assertEquals(1L, semester.personen());
 }
+@Test
+void statistikMitMehrerenStudierenden() {
+    BenutzerkontoRepository benutzerRepository =
+            mock(BenutzerkontoRepository.class);
+    FortschrittRepository fortschrittRepository =
+            mock(FortschrittRepository.class);
+    ModulRepository modulRepository = mock(ModulRepository.class);
+
+    StatistikService service = new StatistikService(
+            benutzerRepository,
+            fortschrittRepository,
+            modulRepository,
+            mock(WahlpflichtAuswahlRepository.class),
+            mock(WahlpflichtOptionRepository.class));
+
+    // Alle Studierenden benötigen 180 ECTS.
+    Studienordnung ordnung = mock(Studienordnung.class);
+    when(ordnung.getId()).thenReturn(1L);
+    when(ordnung.getGesamtEcts()).thenReturn(180);
+
+    // Erstellt drei Studierende für den Test.
+    Benutzerkonto personA = mock(Benutzerkonto.class);
+    Benutzerkonto personB = mock(Benutzerkonto.class);
+    Benutzerkonto personC = mock(Benutzerkonto.class);
+
+    when(personA.getId()).thenReturn(1L);
+    when(personB.getId()).thenReturn(2L);
+    when(personC.getId()).thenReturn(3L);
+
+    when(personA.getStudienordnung()).thenReturn(ordnung);
+    when(personB.getStudienordnung()).thenReturn(ordnung);
+    when(personC.getStudienordnung()).thenReturn(ordnung);
+
+    // Zwei Module mit jeweils 6 ECTS im ersten Semester.
+    Modul modul1 = mock(Modul.class);
+    when(modul1.getId()).thenReturn(10L);
+    when(modul1.getSemester()).thenReturn(1);
+    when(modul1.getEcts()).thenReturn(6);
+
+    Modul modul2 = mock(Modul.class);
+    when(modul2.getId()).thenReturn(20L);
+    when(modul2.getSemester()).thenReturn(1);
+    when(modul2.getEcts()).thenReturn(6);
+
+    // Person A hat beide Module bestanden.
+    Fortschritt a1 = new Fortschritt(personA, modul1);
+    a1.setStatus(FortschrittStatus.BESTANDEN);
+
+    Fortschritt a2 = new Fortschritt(personA, modul2);
+    a2.setStatus(FortschrittStatus.BESTANDEN);
+
+    // Person B hat ein Modul bestanden.
+    Fortschritt b1 = new Fortschritt(personB, modul1);
+    b1.setStatus(FortschrittStatus.BESTANDEN);
+
+    // Person C hat ein Modul belegt.
+    Fortschritt c1 = new Fortschritt(personC, modul1);
+    c1.setStatus(FortschrittStatus.BELEGT);
+
+    List<Benutzerkonto> studierende =
+            List.of(personA, personB, personC);
+
+    when(benutzerRepository.findByStudienjahrgangAndRolle(
+            "WiSe20", Rolle.ROLE_STUDENT))
+            .thenReturn(studierende);
+
+    when(fortschrittRepository.findByBenutzerIn(studierende))
+            .thenReturn(List.of(a1, a2, b1, c1));
+
+    when(modulRepository.findByStudienordnungId(1L))
+            .thenReturn(List.of(modul1, modul2));
+
+    StatistikDTO ergebnis = service.getStatistik("WiSe20");
+
+    // Prüft den gesamten Studienfortschritt.
+    assertEquals(3.333, ergebnis.durchschnittFortschritt(), 0.001);
+
+    // Prüft die Werte des ersten Semesters.
+    assertEquals(1, ergebnis.semesterListe().size());
+
+    var semester = ergebnis.semesterListe().get(0);
+    assertEquals(50.0, semester.fortschritt(), 0.001);
+    assertEquals(50.0, semester.bestandeneKurse(), 0.001);
+    assertEquals(3L, semester.personen());
+}
 }

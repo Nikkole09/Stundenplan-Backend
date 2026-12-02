@@ -75,7 +75,7 @@ void nurProfessorinnenDuerfenStatistikSehen(Rolle rolle) throws Exception {
             .thenReturn(Optional.of(konto));
 
     if (rolle == Rolle.ROLE_PROF) {
-        // Die Professorin erhält eine Statistik.
+        // Die Professoren erhalten eine Statistik.
         when(statistikService.getStatistik("WiSe20"))
                 .thenReturn(new StatistikDTO("WiSe20", 58.0, List.of()));
 
