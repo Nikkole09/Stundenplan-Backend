@@ -6,6 +6,9 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+
+import htw.projekt.stundenplan.backend.entity.Benutzerkonto;
+import htw.projekt.stundenplan.backend.enums.FortschrittStatus;
 import java.util.List;
 
 // Repository für Speichern und Suchen.
@@ -26,4 +29,13 @@ public interface FortschrittRepository
         List<Fortschritt> findAllForUser(
                 @Param("benutzerId") Long benutzerId
         );
+// Sucht die Lernfortschritte der ausgewählten Personen nach Status.        
+List<Fortschritt> findByBenutzerInAndStatus(
+        List<Benutzerkonto> benutzer,
+        FortschrittStatus status);
+
+// Lädt die Moduleinträge der Studierenden aus der ausgewählten Kohorte.
+List<Fortschritt> findByBenutzerIn(
+        List<Benutzerkonto> benutzer);
+
 }

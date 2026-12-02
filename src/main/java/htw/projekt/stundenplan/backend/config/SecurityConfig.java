@@ -114,6 +114,8 @@ public class SecurityConfig {
                         .requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs", "/v3/api-docs/**").permitAll()
                         .requestMatchers("/error").permitAll() // Fehlerbehandlung erlauben
                         .requestMatchers("/api/admin/professors").hasAuthority("ROLE_ADMIN")  // Nur Administratoren dürfen Professorenkonten erstellen
+                        .requestMatchers("/api/statistik", "/api/statistik/**")// Nur Dozentinnen und Dozenten dürfen die Statistik sehen.
+                        .hasAuthority("ROLE_PROF")// Nur Dozentinnen und Dozenten dürfen die Statistik sehen.
                         .anyRequest().authenticated()//alle anderen Routen wie /api/dashboard sind nur mit gültigem JWT erreichbar (login und Reg sind öffenlich)
                 )
         .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
