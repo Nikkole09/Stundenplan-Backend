@@ -238,8 +238,8 @@ public void saveModuleStatus(Benutzerkonto user, Long moduleId, ModuleStatusRequ
     // Note prüfen.
     BigDecimal note = request.note();
 
-    if (note != null && (note.compareTo(BigDecimal.ONE) < 0 || note.compareTo(new BigDecimal("5.0")) > 0)) {
-        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Die Note muss zwischen 1,0 und 5,0 liegen.");
+    if (note != null && (note.compareTo(BigDecimal.ONE) < 0 || note.compareTo(new BigDecimal("4.0")) > 0)) {
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Die Note muss zwischen 1,0 und 4,0 liegen.");
     }
 
     // Nur bestandene Module erhalten eine Note.
