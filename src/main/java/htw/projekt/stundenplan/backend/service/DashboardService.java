@@ -14,12 +14,18 @@ import htw.projekt.stundenplan.backend.entity.Modul;
 import htw.projekt.stundenplan.backend.enums.FortschrittStatus;
 import htw.projekt.stundenplan.backend.repository.FortschrittRepository;
 import htw.projekt.stundenplan.backend.repository.ModulRepository;
+import htw.projekt.stundenplan.backend.repository.SemesterplanEintragRepository;
+import htw.projekt.stundenplan.backend.dto.dashboard.DashboardModulePart;
+import htw.projekt.stundenplan.backend.entity.ModulTeil;
+import htw.projekt.stundenplan.backend.dto.dashboard.ModuleStatusRequest;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 
 
 import java.util.Comparator;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -31,12 +37,29 @@ import java.math.RoundingMode;
 public class DashboardService {
     private final ModulRepository modulRepository;
     private final FortschrittRepository fortschrittRepository;
+    private final SemesterplanEintragRepository semesterplanRepository;
+    private final BelegungsregelService belegungsregelService;
 
-    public DashboardService( ModulRepository modulRepository, FortschrittRepository fortschrittRepository)
+    public DashboardService( ModulRepository modulRepository, FortschrittRepository fortschrittRepository, SemesterplanEintragRepository semesterplanRepository, BelegungsregelService belegungsregelService)
     {
         this.modulRepository = modulRepository;
         this.fortschrittRepository = fortschrittRepository;
+        this.semesterplanRepository = semesterplanRepository;
+        this.belegungsregelService = belegungsregelService;
     }
+
+    // Anzahl der eingeplanten Semester.
+    @Transactional(readOnly = true)
+    public long countPlannedSemesters(Benutzerkonto user) {
+        return semesterplanRepository.countPlannedSemesters(user.getId());
+    }
+
+    // Anzahl der eingeplanten Module.
+    @Transactional(readOnly = true)
+    public long countPlannedModules(Benutzerkonto user) {
+        return semesterplanRepository.countByBenutzerId(user.getId());
+    }
+
 
     /**
      * Lädt alle module aus der Studienordnung der Benutzerin.
@@ -51,8 +74,14 @@ public class DashboardService {
     //ermittle die studienordung der Studentin,damit nur die passende module laden
      Long studienordnungId = user.getStudienordnung().getId();
 
-     List <Modul> module = modulRepository //lädt die module
-     .findByStudienordnungIdOrderBySemesterAscNummerAsc(studienordnungId);
+     // Alle Module einschließlich ihrer Teilmodule laden.
+     List<Modul> module = modulRepository
+     .findDashboardModulesWithParts(studienordnungId);
+
+     // Nach Semester und Modulnummer sortieren.
+     module.sort(
+        Comparator.comparing(Modul::getSemester)
+        .thenComparing(Modul::getNummer));
 
      Map<Long, Fortschritt> fortschrittNachModul =//lädt die persönlicheNoten -> hirim service werden die daten zsm geführt
      fortschrittRepository.findAllForUser(user.getId())
@@ -60,9 +89,9 @@ public class DashboardService {
      .collect(Collectors.toMap(f -> f.getModul().getId(), Function.identity()));
 
      return module.stream()
-     .map(modul -> toDashboardModule
-        (modul, fortschrittNachModul.get(modul.getId())))
-        .toList();
+     .filter(modul -> !modul.getNummer().matches("(?i)WP\\d+")) //Separate WP-Katalogeinträge nicht als Pflicht anzeigen.
+     .map(modul -> toDashboardModule(modul, fortschrittNachModul.get(modul.getId())))
+     .toList();
    }
 
    // Übersetzt den Datenbankstatus in den verdtändlichen API-Status
@@ -74,27 +103,43 @@ public class DashboardService {
     return status == FortschrittStatus.NICHT_BESTANDEN ? "DURCHGEFALLEN" : status.name();
    }
 
-   private DashboardModule toDashboardModule(Modul modul, Fortschritt fortschritt){
-    return new DashboardModule(
-        modul.getId(),
-        modul.getNummer(),
-        modul.getName(),
-        modul.getEcts(),
-        modul.getSemester(),
-        fortschritt == null ? "OFFEN" : toApiStatus(fortschritt.getStatus()),
-        fortschritt == null ? null : fortschritt.getNote());
-   }
+   //Wandelt ein Datenbankmodul in ein Dashboard-DTO um.
+   private DashboardModule toDashboardModule(Modul modul,Fortschritt fortschritt) {
+        // Die Teilmodule werden separat sortiert.
+        List<DashboardModulePart> teile = modul.getTeile()
+        .stream().sorted(Comparator.comparing(ModulTeil::getNummer))
+        .map(teil -> new DashboardModulePart(
+        teil.getNummer(),teil.getName()))
+        .toList();
 
-   // Gruppiert die Module nach ihrem Semester.
-   public List<DashboardSemester> groupBySemester(List<DashboardModule> module) {
-    Map<Integer, List<DashboardModule>> gruppiert = module.stream()
-    .sorted(Comparator.comparing(DashboardModule::semester))
-    .collect(Collectors.groupingBy(
-        DashboardModule::semester,
-        LinkedHashMap::new,
-        Collectors.toList()));
-        return gruppiert.entrySet().stream()
-        .map(e -> new DashboardSemester(e.getKey(), e.getValue())).toList();
+        String status = fortschritt == null? "OFFEN": toApiStatus(fortschritt.getStatus());
+        return new DashboardModule(
+            modul.getId(),
+            modul.getNummer(),
+            modul.getName(),
+            modul.getEcts(),
+            modul.getSemester(),
+            status,
+            fortschritt == null ? null : fortschritt.getNote(),
+            teile
+        );
+    }
+
+    /**
+    * Erstellt die Semesterübersicht anhand der Regelstudienzeit.
+    *
+    * Alle vorgesehenen Semester werden angezeigt, auch wenn in der Datenbank noch keine Module
+    * für ein Semester hinterlegt sind.
+    */
+   public List<DashboardSemester> groupBySemester(List<DashboardModule> module, int semesterCount) 
+   {
+    return java.util.stream.IntStream.rangeClosed(1, semesterCount)
+    .mapToObj(semester -> {List<DashboardModule> semesterModules = module.stream()
+        .filter(modul -> modul.semester() == semester).toList();
+        return new DashboardSemester(
+            semester, semesterModules);
+        })
+        .toList();
     }
 
     /**
@@ -153,5 +198,72 @@ public BigDecimal calculateWeightedAverage(
 private boolean isPassed(DashboardModule modul) {
 
     return "BESTANDEN".equals(modul.status());
+}
+
+/**
+ * Speichert den Status eines Moduls.
+ *
+ * Es dürfen nur Module aus der eigenen Studienordnung
+ * verändert werden.
+*/
+@Transactional
+public void saveModuleStatus(Benutzerkonto user, Long moduleId, ModuleStatusRequest request) {
+    // Benutzer muss eine Studienordnung besitzen.
+    if (user.getStudienordnung() == null) {
+        throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Keine Studienordnung zugeordnet.");
+    }
+
+    // Modul aus der Datenbank laden.
+    Modul modul = modulRepository.findById(moduleId)
+    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Modul nicht gefunden."));
+
+    // Prüfen, ob das Modul zur Studienordnung gehört.
+    if (!modul.getStudienordnung().getId().equals(user.getStudienordnung().getId())) {
+        throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Dieses Modul gehört nicht zur Studienordnung.");
+    }
+
+    // API-Status in Datenbankstatus übersetzen.
+    FortschrittStatus status;
+
+    try {
+        String requestedStatus = request.status();
+        if ("DURCHGEFALLEN".equals(requestedStatus)) {
+            status = FortschrittStatus.NICHT_BESTANDEN;
+        } else {
+            status = FortschrittStatus.valueOf(requestedStatus);
+        }
+
+    } catch (IllegalArgumentException | NullPointerException _) {
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Ungültiger Modulstatus.");
+    }
+
+    // Note prüfen.
+    BigDecimal note = request.note();
+
+    if (note != null && (note.compareTo(BigDecimal.ONE) < 0 || note.compareTo(new BigDecimal("4.0")) > 0)) {
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Die Note muss zwischen 1,0 und 4,0 liegen.");
+    }
+
+    // Nur bestandene Module erhalten eine Note.
+    if (status != FortschrittStatus.BESTANDEN) {
+        note = null;
+    }
+
+    // Bereits vorhandenen Fortschritt laden.
+    Fortschritt fortschritt = fortschrittRepository
+    .findById(new htw.projekt.stundenplan.backend.entity.FortschrittId(
+        user.getId(), moduleId))
+        .orElseGet(() -> new Fortschritt(user, modul)
+    );
+
+  // Notwendige Voraussetzungen bei einer neuen Belegung prüfen.
+  if (status == FortschrittStatus.BELEGT && fortschritt.getStatus() != FortschrittStatus.BELEGT) {
+    belegungsregelService.pruefeBelegung(user, modul);}
+
+    // Änderungen nur nach erfolgreicher Prüfung speichern.
+    fortschritt.setStatus(status);
+    fortschritt.setNote(note);
+
+    fortschrittRepository.save(fortschritt);
 }
 }

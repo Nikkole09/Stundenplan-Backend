@@ -8,13 +8,17 @@ import htw.projekt.stundenplan.backend.service.DashboardOnboardingService;
 import htw.projekt.stundenplan.backend.service.DashboardService;
 import htw.projekt.stundenplan.backend.dto.dashboard.DashboardModule;
 import htw.projekt.stundenplan.backend.dto.dashboard.DashboardSemester;
+import htw.projekt.stundenplan.backend.dto.dashboard.ModuleStatusRequest;
 
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.RequestBody;
 
 import java.util.List;
 import java.math.BigDecimal;
@@ -56,7 +60,9 @@ public class DashboardController {
         );
 
         List<DashboardModule> modules = dashboardService.loadModules(user);  // Module der Studienordnung und Fortschritte laden
-        List<DashboardSemester> semesters = dashboardService.groupBySemester(modules); // Vorhandene Module nach Semester gruppieren
+
+        int semesterCount = user.getStudienordnung().getStandardsemester();
+        List<DashboardSemester> semesters = dashboardService.groupBySemester(modules, semesterCount);
 
         // LP aus den echten Modulen berechnen.
         int completedEcts = dashboardService.calculateCompletedEcts(
@@ -67,9 +73,13 @@ public class DashboardController {
         Integer totalEcts = user.getStudienordnung().getGesamtEcts();
 
         // Notendurchschnitt anhand der bestandenen Module berechnen.
-        BigDecimal weightedAverage =
-                dashboardService.calculateWeightedAverage(modules);
-    
+        BigDecimal weightedAverage = dashboardService.calculateWeightedAverage(modules);
+
+        long plannedSemesters = dashboardService.countPlannedSemesters(user);
+        long plannedModules = dashboardService.countPlannedModules(user);
+
+        // Kennung der tatsächlich zugeordneten Studienordnung.
+        String studienordnung = user.getStudienordnung().getKennung();
 
      // Dashboard-Antwort mit echten Moduldaten zurückgeben (davor waren sie auf null)
         return new DashboardResponse(
@@ -78,7 +88,11 @@ public class DashboardController {
             completedEcts,
             totalEcts,
             weightedAverage,
-            semesters
+            semesters,
+            plannedSemesters,
+            plannedModules,
+            studienordnung,
+            null
         );
     }
     /**
@@ -90,6 +104,21 @@ public class DashboardController {
             Authentication authentication) {
         Benutzerkonto user = currentUserService.requireUser(authentication);
         onboardingService.finishOnboarding(user);// ruft den onboardingservice
+        return ResponseEntity.noContent().build();
+    }
+
+    /**
+     * Aktualisiert den Status eines Moduls.
+     *
+     * Die Benutzeridentität kommt aus der Anmeldung, nicht aus dem Request.
+    */
+   @PutMapping("/modules/{moduleId}/status")
+   public ResponseEntity<Void> updateModuleStatus(
+    Authentication authentication,
+    @PathVariable Long moduleId,
+    @RequestBody ModuleStatusRequest request) {
+        Benutzerkonto user = currentUserService.requireUser(authentication);
+        dashboardService.saveModuleStatus(user, moduleId, request);
         return ResponseEntity.noContent().build();
     }
 }

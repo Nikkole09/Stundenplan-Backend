@@ -2,6 +2,9 @@ package htw.projekt.stundenplan.backend.repository;
 
 import htw.projekt.stundenplan.backend.entity.Modul;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
 import java.util.List;
 
 
@@ -18,8 +21,25 @@ public interface ModulRepository extends JpaRepository<Modul, Long> {
      */
     List<Modul> findByStudienordnungId(Long studienordnungId);
 
-    
+
     // Liefert die Module einer Studienordnung sortiert nach Semester und Nummer.
     List<Modul> findByStudienordnungIdOrderBySemesterAscNummerAsc(
     Long studienordnungId);
+
+    /**
+    * Lädt alle Module einer Studienordnung zusammen
+    * mit ihren Teilmodulen.
+    *
+    * Die Studienordnung wird über ihre ID eingeschränkt.
+    */
+    @Query("""
+        SELECT DISTINCT m
+        FROM Modul m
+        LEFT JOIN FETCH m.teile
+        WHERE m.studienordnung.id = :studienordnungId
+    """)
+
+    List<Modul> findDashboardModulesWithParts(
+        @Param("studienordnungId") Long studienordnungId
+    );
 }

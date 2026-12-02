@@ -15,6 +15,10 @@ public record DashboardResponse(
         Integer completedEcts,
         Integer totalEcts,
         BigDecimal weightedAverage,
-        List<DashboardSemester> semesters
+        List<DashboardSemester> semesters,
+        long plannedSemesters,
+        long plannedModules,
+        String studienordnung,
+        String aktuellesSemester
 ) {
 }
