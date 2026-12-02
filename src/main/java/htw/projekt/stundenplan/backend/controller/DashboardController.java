@@ -78,6 +78,9 @@ public class DashboardController {
         long plannedSemesters = dashboardService.countPlannedSemesters(user);
         long plannedModules = dashboardService.countPlannedModules(user);
 
+        // Kennung der tatsächlich zugeordneten Studienordnung.
+        String studienordnung = user.getStudienordnung().getKennung();
+
      // Dashboard-Antwort mit echten Moduldaten zurückgeben (davor waren sie auf null)
         return new DashboardResponse(
             dashboardUser,
@@ -87,7 +90,9 @@ public class DashboardController {
             weightedAverage,
             semesters,
             plannedSemesters,
-            plannedModules
+            plannedModules,
+            studienordnung,
+            null
         );
     }
     /**
