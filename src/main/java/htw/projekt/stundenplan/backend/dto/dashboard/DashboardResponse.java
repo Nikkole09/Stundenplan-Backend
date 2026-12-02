@@ -17,6 +17,8 @@ public record DashboardResponse(
         BigDecimal weightedAverage,
         List<DashboardSemester> semesters,
         long plannedSemesters,
-        long plannedModules
+        long plannedModules,
+        String studienordnung,
+        String aktuellesSemester
 ) {
 }
