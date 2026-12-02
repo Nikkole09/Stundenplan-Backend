@@ -38,12 +38,14 @@ public class DashboardService {
     private final ModulRepository modulRepository;
     private final FortschrittRepository fortschrittRepository;
     private final SemesterplanEintragRepository semesterplanRepository;
+    private final BelegungsregelService belegungsregelService;
 
-    public DashboardService( ModulRepository modulRepository, FortschrittRepository fortschrittRepository, SemesterplanEintragRepository semesterplanRepository)
+    public DashboardService( ModulRepository modulRepository, FortschrittRepository fortschrittRepository, SemesterplanEintragRepository semesterplanRepository, BelegungsregelService belegungsregelService)
     {
         this.modulRepository = modulRepository;
         this.fortschrittRepository = fortschrittRepository;
         this.semesterplanRepository = semesterplanRepository;
+        this.belegungsregelService = belegungsregelService;
     }
 
     // Anzahl der eingeplanten Semester.
@@ -251,9 +253,14 @@ public void saveModuleStatus(Benutzerkonto user, Long moduleId, ModuleStatusRequ
     Fortschritt fortschritt = fortschrittRepository
     .findById(new htw.projekt.stundenplan.backend.entity.FortschrittId(
         user.getId(), moduleId))
-        .orElseGet(() -> new Fortschritt(user, modul));
+        .orElseGet(() -> new Fortschritt(user, modul)
+    );
 
-    // Änderungen speichern.
+  // Notwendige Voraussetzungen bei einer neuen Belegung prüfen.
+  if (status == FortschrittStatus.BELEGT && fortschritt.getStatus() != FortschrittStatus.BELEGT) {
+    belegungsregelService.pruefeBelegung(user, modul);}
+
+    // Änderungen nur nach erfolgreicher Prüfung speichern.
     fortschritt.setStatus(status);
     fortschritt.setNote(note);
 
