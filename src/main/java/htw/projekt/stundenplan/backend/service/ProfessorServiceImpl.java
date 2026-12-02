@@ -9,6 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import htw.projekt.stundenplan.backend.dto.ProfessorCreateRequest;
+import htw.projekt.stundenplan.backend.dto.ProfessorCreateResponse;
 import htw.projekt.stundenplan.backend.entity.Benutzerkonto;
 import htw.projekt.stundenplan.backend.enums.Rolle;
 import htw.projekt.stundenplan.backend.repository.BenutzerkontoRepository;
@@ -45,11 +46,11 @@ public class ProfessorServiceImpl implements ProfessorService {
      * Professorenkonto in der Datenbank.
      *
      * @param request Name und E-Mail-Adresse des Professors
-     * @return ID des erstellten Professorenkontos
+     * @return ID und Initialpasswort des erstellten Professorenkontos
      */
     @Override
     @Transactional
-    public Long createProfessor(ProfessorCreateRequest request) {
+    public ProfessorCreateResponse createProfessor(ProfessorCreateRequest request) {
 
         // E-Mail-Adresse vereinheitlichen
         String email = request.getEmail()
@@ -87,9 +88,10 @@ public class ProfessorServiceImpl implements ProfessorService {
         Benutzerkonto gespeichert =
                 benutzerkontoRepository.save(professor);
 
-        // TODO: Initialpasswort später intern an den E-Mail-Service übergeben
-
-        // ID des erstellten Professorenkontos zurückgeben
-        return gespeichert.getId();
+       // ID und Initialpasswort einmalig an die Administratorin zurückgeben
+        return new ProfessorCreateResponse(
+                gespeichert.getId(),
+                anfangspasswort
+         );
     }
 }
