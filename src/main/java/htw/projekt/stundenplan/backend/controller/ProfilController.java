@@ -6,6 +6,9 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.http.CacheControl;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 
 /**
  * 
@@ -36,9 +39,24 @@ public class ProfilController {
                 konto.getName(),
                 konto.getEmail(),
                 konto.getRolle().name(),
-                null
+                konto.getProfilbild() == null ? null : "/api/profil/bild"
         );
     }
+    @GetMapping("/bild")
+    public ResponseEntity<byte[]> eigenesProfilbild(Authentication authentication) {
+    // Das Profilbild des angemeldeten Kontos laden.
+                 Benutzerkonto konto = currentUserService.requireUser(authentication);
+                 byte[] bild = konto.getProfilbild();
+
+        if (bild == null) {
+                return ResponseEntity.notFound().build();
+    }
+
+        return ResponseEntity.ok()
+                 .cacheControl(CacheControl.noStore())
+                .contentType(MediaType.parseMediaType(konto.getProfilbildContentType()))
+                .body(bild);
+}
 
     // Enthält die Angaben, die auf der Profilseite angezeigt werden.
     public record ProfilResponse(
