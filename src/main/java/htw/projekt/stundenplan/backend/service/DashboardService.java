@@ -48,6 +48,20 @@ public class DashboardService {
         this.belegungsregelService = belegungsregelService;
     }
 
+    // Verwendet die bereits ausgewerteten LP-Regeln ohne neue Grenzwerte.
+    public List<htw.projekt.stundenplan.backend.dto.dashboard.DashboardResponse.LpFortschritt> ermittleLpFortschritt(Benutzerkonto user, List<DashboardModule> module) {
+        List<String> ziele = switch (user.getStudienordnung().getKennung()) {
+            case "17/14" -> List.of("B42", "B64");
+            case "08/24" -> List.of("B43", "B66");
+            default -> List.of();
+        };
+        return ziele.stream().flatMap(nummer -> module.stream().filter(m -> nummer.equals(m.nummer())))
+            .flatMap(m -> m.voraussetzungen().stream().filter(v -> v.erforderlicheLp() != null)
+                .map(v -> new htw.projekt.stundenplan.backend.dto.dashboard.DashboardResponse.LpFortschritt(
+                    m.name(), m.nummer(), v.erforderlicheLp(), v.erreichteLp(),
+                    Math.max(0, v.erforderlicheLp() - v.erreichteLp())))).toList();
+    }
+
     // Anzahl der eingeplanten Semester.
     @Transactional(readOnly = true)
     public long countPlannedSemesters(Benutzerkonto user) {
