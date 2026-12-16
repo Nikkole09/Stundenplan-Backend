@@ -90,7 +90,7 @@ public class DashboardService {
 
      return module.stream()
      .filter(modul -> !modul.getNummer().matches("(?i)WP\\d+")) //Separate WP-Katalogeinträge nicht als Pflicht anzeigen.
-     .map(modul -> toDashboardModule(modul, fortschrittNachModul.get(modul.getId())))
+     .map(modul -> toDashboardModule(user, modul, fortschrittNachModul.get(modul.getId())))
      .toList();
    }
 
@@ -104,7 +104,7 @@ public class DashboardService {
    }
 
    //Wandelt ein Datenbankmodul in ein Dashboard-DTO um.
-   private DashboardModule toDashboardModule(Modul modul,Fortschritt fortschritt) {
+   private DashboardModule toDashboardModule(Benutzerkonto user, Modul modul,Fortschritt fortschritt) {
         // Die Teilmodule werden separat sortiert.
         List<DashboardModulePart> teile = modul.getTeile()
         .stream().sorted(Comparator.comparing(ModulTeil::getNummer))
@@ -121,7 +121,8 @@ public class DashboardService {
             modul.getSemester(),
             status,
             fortschritt == null ? null : fortschritt.getNote(),
-            teile
+            teile,
+            belegungsregelService.ermittleVoraussetzungen(user, modul)
         );
     }
 
