@@ -52,6 +52,10 @@ public class BelegungsregelService {
             .map(Fortschritt::getModul)
             .filter(m -> m.getStudienordnung().getId()
                 .equals(user.getStudienordnung().getId()))
+             .collect(java.util.stream.Collectors
+             .toMap(Modul::getId, m -> m, (a, b) -> a))
+            .values()
+            .stream()
             .toList();
 
         List<Voraussetzung> ergebnis = new ArrayList<>();
