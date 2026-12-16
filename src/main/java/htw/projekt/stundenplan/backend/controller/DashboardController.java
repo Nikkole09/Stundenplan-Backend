@@ -92,7 +92,8 @@ public class DashboardController {
             plannedSemesters,
             plannedModules,
             studienordnung,
-            null
+            null,
+            dashboardService.ermittleLpFortschritt(user, modules)
         );
     }
     /**
