@@ -4,6 +4,7 @@ import htw.projekt.stundenplan.backend.entity.Modul;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import htw.projekt.stundenplan.backend.dto.AdminModulResponse;
 
 import java.util.List;
 
@@ -42,4 +43,24 @@ public interface ModulRepository extends JpaRepository<Modul, Long> {
     List<Modul> findDashboardModulesWithParts(
         @Param("studienordnungId") Long studienordnungId
     );
+
+    /**
+ * Liefert alle Module für die administrative Modulübersicht.
+ */
+@Query("""
+    SELECT new htw.projekt.stundenplan.backend.dto.AdminModulResponse(
+        m.id,
+        m.nummer,
+        m.name,
+        m.semester,
+        m.modulTyp,
+        m.ects,
+        m.studienordnung.id,
+        m.studienordnung.kennung
+    )
+    FROM Modul m
+    ORDER BY m.studienordnung.id, m.semester, m.nummer
+    """)
+List<AdminModulResponse> findAllAdminModules();
+
 }
