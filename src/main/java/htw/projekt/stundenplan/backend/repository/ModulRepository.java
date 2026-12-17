@@ -7,6 +7,7 @@ import org.springframework.data.repository.query.Param;
 import htw.projekt.stundenplan.backend.dto.AdminModulResponse;
 
 import java.util.List;
+import java.util.Optional;
 
 
 /**
@@ -44,6 +45,11 @@ public interface ModulRepository extends JpaRepository<Modul, Long> {
         @Param("studienordnungId") Long studienordnungId
     );
 
+    // Modul über die Nummer finden, z.B. B1
+    Optional<Modul> findByStudienordnungIdAndNummer(Long studienordnungId, String nummer);
+
+    // Modul über den Namen finden, weil in der PDF keine Nummer steht
+    Optional<Modul> findByStudienordnungIdAndNameIgnoreCase(Long studienordnungId, String name);
     /**
  * Liefert alle Module für die administrative Modulübersicht.
  */
