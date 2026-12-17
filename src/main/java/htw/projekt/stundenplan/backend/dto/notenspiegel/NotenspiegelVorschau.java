@@ -9,6 +9,7 @@ public class NotenspiegelVorschau {
     private String ergebnis;
     private NotenspiegelStatus status;
     private String grund;
+    private boolean ausgewaehlt;
 
     public String getModulnummer() { return modulnummer; }
     public void setModulnummer(String modulnummer) { this.modulnummer = modulnummer; }
@@ -27,5 +28,8 @@ public class NotenspiegelVorschau {
 
     public String getGrund() { return grund; }
     public void setGrund(String grund) { this.grund = grund; }
+
+    public boolean isAusgewaehlt() { return ausgewaehlt; }
+    public void setAusgewaehlt(boolean ausgewaehlt) { this.ausgewaehlt = ausgewaehlt; }
 }
 
