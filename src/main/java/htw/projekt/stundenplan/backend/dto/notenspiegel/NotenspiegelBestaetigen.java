@@ -3,13 +3,12 @@ package htw.projekt.stundenplan.backend.dto.notenspiegel;
 import java.util.List;
 
 public class NotenspiegelBestaetigen {
-        private List<String> modulnummern;
-        private boolean konflikteUeberschreiben;
+    private List<NotenspiegelVorschau> eintraege; // Die ganze Vorschau-Liste mit Note + Ergebnis + Haken
+    private boolean konflikteUeberschreiben; // true = KONFLIKT auch speichern, false = KONFLIKT nicht speichern
 
-        public List<String> getModulnummern() { return modulnummern; }
-        public void setModulnummern(List<String> modulnummern) { this.modulnummern = modulnummern; }
+    public List<NotenspiegelVorschau> getEintraege() { return eintraege; }
+    public void setEintraege(List<NotenspiegelVorschau> eintraege) { this.eintraege = eintraege; }
 
-        public boolean isKonflikteUeberschreiben() { return konflikteUeberschreiben; }
-        public void setKonflikteUeberschreiben(boolean konflikteUeberschreiben) { this.konflikteUeberschreiben = konflikteUeberschreiben; }
-    }
-
+    public boolean isKonflikteUeberschreiben() { return konflikteUeberschreiben; }
+    public void setKonflikteUeberschreiben(boolean konflikteUeberschreiben) { this.konflikteUeberschreiben = konflikteUeberschreiben; }
+}

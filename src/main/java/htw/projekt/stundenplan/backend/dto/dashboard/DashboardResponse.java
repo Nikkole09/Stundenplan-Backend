@@ -19,6 +19,8 @@ public record DashboardResponse(
         long plannedSemesters,
         long plannedModules,
         String studienordnung,
-        String aktuellesSemester
+        String aktuellesSemester,
+        List<LpFortschritt> lpFortschritt
 ) {
+        public record LpFortschritt(String titel, String modulnummer, int erforderlicheLp, int erreichteLp, int fehlendeLp) {}
 }
