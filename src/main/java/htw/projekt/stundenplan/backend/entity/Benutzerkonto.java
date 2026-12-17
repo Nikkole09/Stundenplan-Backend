@@ -52,6 +52,15 @@ public class Benutzerkonto {
     @Column(name = "studienjahrgang", columnDefinition = "TEXT")
     private String studienjahrgang;
 
+    // Speichert das Profilbild und  Bildtyp ab .
+    @Column(name = "profilbild", columnDefinition = "bytea")
+    private byte[] profilbild;
+
+    @Column(name = "profilbild_content_type")
+    private String profilbildContentType;
+
+
+
 
     // Speichert als (true) oder (false), ob die Studentin 
     // die Willkommens-Box auf dem Dashboard schon erledigt hat.
@@ -147,4 +156,20 @@ public class Benutzerkonto {
     public void setPasswortAendernPflicht(boolean passwortAendernPflicht) {
         this.passwortAendernPflicht = passwortAendernPflicht;
     }
+
+    // Gibt die gespeicherten Bilddaten zurück.
+    public byte[] getProfilbild() {
+    return profilbild;
+    }
+
+    // Gibt den Bildtyp zurück, zum Beispiel image/png oder image/jpeg.
+    public String getProfilbildContentType() {
+    return profilbildContentType;
+    }
+    // Übernimmt die Bilddaten und das Dateiformat für das Profil..
+    public void setProfilbild(byte[] profilbild, String contentType) {
+    this.profilbild = profilbild;
+    this.profilbildContentType = contentType;
+    }
+
 }

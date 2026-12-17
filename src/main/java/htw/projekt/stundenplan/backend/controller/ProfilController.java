@@ -1,11 +1,24 @@
 package htw.projekt.stundenplan.backend.controller;
-
+import htw.projekt.stundenplan.backend.repository.BenutzerkontoRepository;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.multipart.MultipartFile;
+import java.io.IOException;
+import javax.imageio.ImageIO;
+import javax.imageio.ImageReader;
+import javax.imageio.stream.ImageInputStream;
 import htw.projekt.stundenplan.backend.entity.Benutzerkonto;
 import htw.projekt.stundenplan.backend.service.CurrentUserService;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.http.CacheControl;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import io.swagger.v3.oas.annotations.Operation;
+
 
 /**
  * 
@@ -22,9 +35,21 @@ public class ProfilController {
     private final CurrentUserService currentUserService;
 
     
-    public ProfilController(CurrentUserService currentUserService) {
-        this.currentUserService = currentUserService;
-    }
+   // public ProfilController(CurrentUserService currentUserService) {
+   //     this.currentUserService = currentUserService;
+   // }
+   // private final CurrentUserService currentUserService;
+   private final BenutzerkontoRepository benutzerkontoRepository;
+
+    public ProfilController(CurrentUserService currentUserService,
+                        BenutzerkontoRepository benutzerkontoRepository) {
+    this.currentUserService = currentUserService;
+    this.benutzerkontoRepository = benutzerkontoRepository;
+}
+    @Operation(
+    summary = "Eigenes Profil anzeigen",
+    description = "Zeigt Name, E-Mail-Adresse, Rolle und Profilbild-URL der angemeldeten Person an."
+)
 
     @GetMapping
     public ProfilResponse eigenesProfil(Authentication authentication) {
@@ -36,9 +61,115 @@ public class ProfilController {
                 konto.getName(),
                 konto.getEmail(),
                 konto.getRolle().name(),
-                null
+                konto.getProfilbild() == null ? null : "/api/profil/bild"
         );
     }
+
+    @Operation(
+        summary = "Profilbild anzeigen",
+        description = "Zeigt das gespeicherte Profilbild an. Wenn kein Bild vorhanden ist, wird der Statuscode 404 zurückgegeben."
+    )
+
+    @GetMapping("/bild")
+    public ResponseEntity<byte[]> eigenesProfilbild(Authentication authentication) {
+    // Das Profilbild des angemeldeten Kontos laden.
+                 Benutzerkonto konto = currentUserService.requireUser(authentication);
+                 byte[] bild = konto.getProfilbild();
+
+        if (bild == null) {
+                return ResponseEntity.notFound().build();
+    }
+
+        return ResponseEntity.ok()
+                 .cacheControl(CacheControl.noStore())
+                .contentType(MediaType.parseMediaType(konto.getProfilbildContentType()))
+                .body(bild);
+}
+
+    @Operation(
+    summary = "Profilbild hochladen oder ändern",
+    description = "Speichert ein neues Profilbild oder ersetzt das jetzige  Bild. Erlaubt werden  PNG und JPEG bis 5 MB."
+)   
+
+    // Profilbild hochladen oder ändern.
+    @PutMapping(value = "/bild", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<Void> profilbildSpeichern(
+        Authentication authentication,
+        @RequestParam("bild") MultipartFile bild) throws IOException {
+
+    // Das eigene Benutzerkonto laden.
+    Benutzerkonto konto = currentUserService.requireUser(authentication);
+
+    // Prüfen, ob ein Bild ausgewählt wurde.
+    if (bild.isEmpty()) {
+        return ResponseEntity.badRequest().build();
+    }
+
+    // Das Bild darf nicht größer als 5 MB sein.
+    if (bild.getSize() > 5 * 1024 * 1024) {
+        return ResponseEntity.status(413).build();
+    }
+
+        String bildtyp;
+
+    // Das Dateiformat des Bildes prüfen.
+    try (ImageInputStream stream =
+            ImageIO.createImageInputStream(bild.getInputStream())) {
+
+        if (stream == null) {
+            return ResponseEntity.status(415).build();
+        }
+
+        var readers = ImageIO.getImageReaders(stream);
+
+        if (!readers.hasNext()) {
+            return ResponseEntity.status(415).build();
+        }
+
+        ImageReader reader = readers.next();
+
+        try {
+            String format = reader.getFormatName();
+
+            // Nur PNG und JPEG sind erlaubt.
+            if (format.equalsIgnoreCase("PNG")) {
+                bildtyp = "image/png";
+            } else if (format.equalsIgnoreCase("JPEG")) {
+                bildtyp = "image/jpeg";
+            } else {
+                return ResponseEntity.status(415).build();
+            }
+        } finally {
+            reader.dispose();
+        }
+    }
+
+    // Bild im Benutzerkonto speichern.
+    konto.setProfilbild(bild.getBytes(), bildtyp);
+    benutzerkontoRepository.save(konto);
+
+    return ResponseEntity.noContent().build();
+}
+
+    @Operation(
+    summary = "Profilbild entfernen",
+    description = "Entfernt das gespeicherte Profilbild der angemeldeten Person."
+
+)
+    // Das eigene Profilbild entfernen.
+    @DeleteMapping("/bild")
+    public ResponseEntity<Void> profilbildEntfernen(
+    Authentication authentication) {
+
+    Benutzerkonto konto = currentUserService.requireUser(authentication);
+
+    // Bild und Bildtyp entfernen.
+    konto.setProfilbild(null, null);
+    benutzerkontoRepository.save(konto);
+
+    return ResponseEntity.noContent().build();
+}
+        
 
     // Enthält die Angaben, die auf der Profilseite angezeigt werden.
     public record ProfilResponse(
