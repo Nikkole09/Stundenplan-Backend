@@ -15,6 +15,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.ArrayList;
+import java.util.Map;
+import java.util.stream.Collectors;
 import htw.projekt.stundenplan.backend.dto.dashboard.DashboardModule.Voraussetzung;
 
 @Service
@@ -45,45 +47,103 @@ public class BelegungsregelService {
     @Transactional(readOnly = true)
     public List<Voraussetzung> ermittleVoraussetzungen(Benutzerkonto user, Modul modul) {
 
-        // Bestandene Module der eigenen Studienordnung laden.
-        List<Modul> bestandeneModule = fortschrittRepository.findAllForUser(user.getId())
-            .stream()
-            .filter(f -> f.getStatus() == FortschrittStatus.BESTANDEN)
-            .map(Fortschritt::getModul)
-            .filter(m -> m.getStudienordnung().getId()
-                .equals(user.getStudienordnung().getId()))
-             .collect(java.util.stream.Collectors
-             .toMap(Modul::getId, m -> m, (a, b) -> a))
-            .values()
-            .stream()
-            .toList();
+        List<Fortschritt> fortschritte =
+        fortschrittRepository.findAllForUser(user.getId());
 
-        List<Voraussetzung> ergebnis = new ArrayList<>();
+    List<ModulVoraussetzung> voraussetzungen = new ArrayList<>();
 
-        // Notwendige und empfohlene Voraussetzungen überprüfen.
-        for (VoraussetzungTyp typ : List.of(VoraussetzungTyp.NV, VoraussetzungTyp.EV)) {
-            for (ModulVoraussetzung v : voraussetzungRepository
-                    .findByModul_IdAndVoraussetzungTyp(modul.getId(), typ)) {
+    for (VoraussetzungTyp typ : List.of(
+            VoraussetzungTyp.NV, VoraussetzungTyp.EV)) {
 
+        voraussetzungen.addAll(
+            voraussetzungRepository
+                .findByModul_IdAndVoraussetzungTyp(modul.getId(), typ)
+        );
+    }
 
-                Modul benoetigt = v.getVorausgesetztesModul();
+    return ermittleVoraussetzungen(
+        user, modul, fortschritte, voraussetzungen
+    );
+}
 
-                boolean bestanden = bestandeneModule.stream()
-                    .anyMatch(m -> m.getId().equals(benoetigt.getId()));
+// Wertet bereits geladene Fortschritte und Voraussetzungen aus.
+private List<Voraussetzung> ermittleVoraussetzungen(
+        Benutzerkonto user,
+        Modul modul,
+        List<Fortschritt> fortschritte,
+        List<ModulVoraussetzung> voraussetzungen) {
 
-                ergebnis.add(new Voraussetzung(
-                    typ.name(), 
-                    benoetigt.getName() + " (" + benoetigt.getNummer() + ")", 
-                    bestanden, 
-                    null,
-                     null
-                     ));
+    // Bestandene Module der eigenen Studienordnung ermitteln.
+    List<Modul> bestandeneModule = fortschritte.stream()
+        .filter(f -> f.getStatus() == FortschrittStatus.BESTANDEN)
+        .map(Fortschritt::getModul)
+        .filter(m -> m.getStudienordnung().getId()
+            .equals(user.getStudienordnung().getId()))
+        .collect(Collectors.toMap(Modul::getId, m -> m, (a, b) -> a))
+        .values()
+        .stream()
+        .toList();
+
+    List<Voraussetzung> ergebnis = new ArrayList<>();
+
+    // Notwendige und empfohlene Voraussetzungen überprüfen.
+    for (VoraussetzungTyp typ : List.of(
+            VoraussetzungTyp.NV, VoraussetzungTyp.EV)) {
+
+        for (ModulVoraussetzung v : voraussetzungen) {
+
+            if (v.getVoraussetzungTyp() != typ) {
+                continue;
             }
+
+            Modul benoetigt = v.getVorausgesetztesModul();
+
+            boolean bestanden = bestandeneModule.stream()
+                .anyMatch(m -> m.getId().equals(benoetigt.getId()));
+
+            ergebnis.add(new Voraussetzung(
+                typ.name(),
+                benoetigt.getName() + " (" + benoetigt.getNummer() + ")",
+                bestanden,
+                null,
+                null
+            ));
         }
-        // Zusätzliche LP-Voraussetzungen berücksichtigen
-        pruefeLeistungspunkte(user, modul, bestandeneModule, ergebnis);
-        
-        return ergebnis;
+    }
+
+    // Zusätzliche LP-Voraussetzungen berücksichtigen.
+    pruefeLeistungspunkte(user, modul, bestandeneModule, ergebnis);
+
+    return ergebnis;
+}
+
+// Ermittelt die Voraussetzungen aller Dashboard-Module gemeinsam.
+@Transactional(readOnly = true)
+public Map<Long, List<Voraussetzung>> ermittleDashboardVoraussetzungen(
+        Benutzerkonto user,
+        List<Modul> module,
+        List<Fortschritt> fortschritte) {
+
+    // Voraussetzungen einmal laden und nach Modul-ID gruppieren.
+    Map<Long, List<ModulVoraussetzung>> voraussetzungenNachModul =
+        voraussetzungRepository
+            .findAllByStudienordnungId(user.getStudienordnung().getId())
+            .stream()
+            .collect(Collectors.groupingBy(v -> v.getModul().getId()));
+
+    // Bereits geladene Daten für alle Module wiederverwenden.
+    return module.stream()
+        .collect(Collectors.toMap(
+            Modul::getId,
+            modul -> ermittleVoraussetzungen(
+                user,
+                modul,
+                fortschritte,
+                voraussetzungenNachModul.getOrDefault(
+                    modul.getId(), List.of()
+                )
+            )
+        ));
     }
 
     // Prüft die LP-Regeln der jeweiligen Studienordnung.
