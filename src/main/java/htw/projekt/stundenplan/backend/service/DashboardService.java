@@ -7,6 +7,7 @@
 package htw.projekt.stundenplan.backend.service;
 
 import htw.projekt.stundenplan.backend.dto.dashboard.DashboardModule;
+import htw.projekt.stundenplan.backend.dto.dashboard.DashboardModule.Voraussetzung;
 import htw.projekt.stundenplan.backend.dto.dashboard.DashboardSemester;
 import htw.projekt.stundenplan.backend.entity.Benutzerkonto;
 import htw.projekt.stundenplan.backend.entity.Fortschritt;
@@ -83,15 +84,37 @@ public class DashboardService {
         Comparator.comparing(Modul::getSemester)
         .thenComparing(Modul::getNummer));
 
-     Map<Long, Fortschritt> fortschrittNachModul =//lädt die persönlicheNoten -> hirim service werden die daten zsm geführt
-     fortschrittRepository.findAllForUser(user.getId())
-     .stream()
-     .collect(Collectors.toMap(f -> f.getModul().getId(), Function.identity()));
+    // Persönliche Fortschritte einmal laden.
+     List<Fortschritt> fortschritte =
+        fortschrittRepository.findAllForUser(user.getId());
 
-     return module.stream()
-     .filter(modul -> !modul.getNummer().matches("(?i)WP\\d+")) //Separate WP-Katalogeinträge nicht als Pflicht anzeigen.
-     .map(modul -> toDashboardModule(modul, fortschrittNachModul.get(modul.getId())))
-     .toList();
+     Map<Long, Fortschritt> fortschrittNachModul =//lädt die persönlicheNoten -> hirim service werden die daten zsm geführt
+     fortschritte.stream()
+            .collect(Collectors.toMap(
+                f -> f.getModul().getId(),
+                Function.identity()
+            ));
+
+     // Separate WP-Katalogeinträge nicht als Pflichtmodule anzeigen.
+     List<Modul> dashboardModule = module.stream()
+        .filter(modul -> !modul.getNummer().matches("(?i)WP\\d+"))
+        .toList();
+
+     // Voraussetzungen aller Dashboard-Module gemeinsam ermitteln.
+    Map<Long, List<Voraussetzung>> voraussetzungenNachModul =
+        belegungsregelService.ermittleDashboardVoraussetzungen(
+            user, dashboardModule, fortschritte
+        );
+
+     return dashboardModule.stream()
+        .map(modul -> toDashboardModule(
+            modul,
+            fortschrittNachModul.get(modul.getId()),
+            voraussetzungenNachModul.getOrDefault(
+                modul.getId(), List.of()
+            )
+        ))
+        .toList();
    }
 
    // Übersetzt den Datenbankstatus in den verdtändlichen API-Status
@@ -104,7 +127,7 @@ public class DashboardService {
    }
 
    //Wandelt ein Datenbankmodul in ein Dashboard-DTO um.
-   private DashboardModule toDashboardModule(Modul modul,Fortschritt fortschritt) {
+   private DashboardModule toDashboardModule(Modul modul,Fortschritt fortschritt, List<Voraussetzung> voraussetzungen) {
         // Die Teilmodule werden separat sortiert.
         List<DashboardModulePart> teile = modul.getTeile()
         .stream().sorted(Comparator.comparing(ModulTeil::getNummer))
@@ -121,7 +144,8 @@ public class DashboardService {
             modul.getSemester(),
             status,
             fortschritt == null ? null : fortschritt.getNote(),
-            teile
+            teile,
+            voraussetzungen
         );
     }
 
