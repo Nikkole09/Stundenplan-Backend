@@ -28,6 +28,8 @@ import java.util.Optional;
 /**
  * Liest die Notenspiegel-PDF aus und baut die Vorschau für den Import.
  * Vergleicht jede Leistung aus der PDF mit der Datenbank und speichert nach dem Bestätigen nur die angehakten Leistungen.
+ *
+ * @author: Maeva Nguemezi
  */
 @Service
 public class NotenspiegelService {

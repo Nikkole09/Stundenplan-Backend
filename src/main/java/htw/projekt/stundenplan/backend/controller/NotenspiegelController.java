@@ -29,7 +29,7 @@ import java.util.Map;
  * Hier lädt die Studentin ihre Notenspiegel-PDF hoch.
  * Die Datei wird geprüft, ob sie eine gültige PDF ist und ob sie die maximale Größe einhält.
  *
- * @author : Maeva Nguemezi
+ * @author: Maeva Nguemezi
  */
 @RestController
 @RequestMapping("/api/notenspiegel")
