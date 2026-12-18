@@ -1,13 +1,14 @@
 package htw.projekt.stundenplan.backend.repository;
 
-import htw.projekt.stundenplan.backend.entity.Modul;
+import java.util.List;
+import java.util.Optional;
+
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
-import htw.projekt.stundenplan.backend.dto.AdminModulResponse;
 
-import java.util.List;
-import java.util.Optional;
+import htw.projekt.stundenplan.backend.dto.AdminModulResponse;
+import htw.projekt.stundenplan.backend.entity.Modul;
 
 
 /**
@@ -69,4 +70,20 @@ public interface ModulRepository extends JpaRepository<Modul, Long> {
     """)
 List<AdminModulResponse> findAllAdminModules();
 
+// Prüft beim Erstellen, ob die Modulnummer
+// innerhalb derselben Studienordnung bereits existiert.
+boolean existsByStudienordnungIdAndNummer(
+    Long studienordnungId,
+    String nummer
+);
+
+// Prüft beim Bearbeiten, ob ein anderes Modul
+// dieselbe Modulnummer innerhalb der Studienordnung besitzt.
+boolean existsByStudienordnungIdAndNummerAndIdNot(
+    Long studienordnungId,
+    String nummer,
+    Long id
+);
+
 }
+
