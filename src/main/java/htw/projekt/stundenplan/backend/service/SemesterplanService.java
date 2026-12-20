@@ -21,6 +21,7 @@ import htw.projekt.stundenplan.backend.util.Semesterzeitraum;
 import java.util.List;
 import java.util.ArrayList;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -228,5 +229,21 @@ private String ermittleZeitraum(String studienbeginn, Integer semesterNr) {
     } catch (IllegalArgumentException e) {
         return "";
     }
+}
+// Liefert die verfügbaren Module mit ihren Informationen für das Frontend.
+@Transactional(readOnly = true)
+public List<DashboardModule> ladeVerfuegbareModule(Benutzerkonto benutzerin) {
+
+    // Ermittelt die IDs der Module, die noch hinzugefügt werden dürfen.
+    Set<Long> verfuegbareModulIds = ermittleVerfuegbareModule(benutzerin)
+        .stream()
+        .map(Modul::getId)
+        .collect(Collectors.toSet());
+
+    // Lädt die Modulinformationen und filtert nach den verfügbaren IDs.
+    return dashboardService.loadSemesterplanModules(benutzerin)
+        .stream()
+        .filter(modul -> verfuegbareModulIds.contains(modul.id()))
+        .toList();
 }
 }
