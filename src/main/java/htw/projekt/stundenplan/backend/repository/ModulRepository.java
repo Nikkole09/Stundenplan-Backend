@@ -63,7 +63,7 @@ public interface ModulRepository extends JpaRepository<Modul, Long> {
         m.modulTyp,
         m.ects,
         m.studienordnung.id,
-        m.studienordnung.kennung
+        m.studienordnung.kennung,
         m.angebotssemester
     )
     FROM Modul m
