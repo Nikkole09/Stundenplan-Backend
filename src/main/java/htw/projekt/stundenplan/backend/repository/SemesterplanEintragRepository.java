@@ -28,9 +28,9 @@ public interface SemesterplanEintragRepository extends JpaRepository<Semesterpla
 
     ORDER BY semester_nr
     """, nativeQuery = true)
- List<Integer> findPlannedSemesterNumbers(
+List<Integer> findPlannedSemesterNumbers(
     @Param("benutzerId") Long benutzerId
- );
+);
 
 
     
@@ -38,4 +38,20 @@ public interface SemesterplanEintragRepository extends JpaRepository<Semesterpla
     default long countPlannedSemesters(Long benutzerId){
         return  findPlannedSemesterNumbers(benutzerId).size();
     }
+
+    // Ermittelt die IDs aller bereits eingeplanten Module einer Benutzerin.
+@Query("""
+    SELECT e.modul.id
+    FROM SemesterplanEintrag e
+    WHERE e.benutzer.id = :benutzerId
+    """)
+List<Long> findPlannedModuleIds(
+    @Param("benutzerId") Long benutzerId
+);
+
+// Prüft, ob ein Modul bereits im persönlichen Semesterplan vorhanden ist.
+boolean existsByBenutzer_IdAndModul_Id(
+    Long benutzerId,
+    Long modulId
+);
 }
