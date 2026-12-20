@@ -8,6 +8,7 @@ import htw.projekt.stundenplan.backend.enums.FortschrittStatus;
 import htw.projekt.stundenplan.backend.repository.ModulRepository;
 import htw.projekt.stundenplan.backend.repository.FortschrittRepository;
 import htw.projekt.stundenplan.backend.repository.SemesterplanEintragRepository;
+import htw.projekt.stundenplan.backend.repository.SemesterplanSemesterRepository;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -37,7 +38,8 @@ class SemesterplanServiceTest {
                 modulRepository,
                 fortschrittRepository,
                 semesterplanRepository,
-                mock(DashboardService.class)
+                mock(DashboardService.class),
+                mock(SemesterplanSemesterRepository.class)
         );
     }
 
