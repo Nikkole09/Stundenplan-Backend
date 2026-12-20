@@ -54,4 +54,16 @@ boolean existsByBenutzer_IdAndModul_Id(
     Long benutzerId,
     Long modulId
 );
+
+// Lädt alle gespeicherten Modulzuordnungen der Benutzerin.
+@Query("""
+    SELECT e
+    FROM SemesterplanEintrag e
+    JOIN FETCH e.modul
+    WHERE e.benutzer.id = :benutzerId
+    ORDER BY e.semesterNr, e.modul.nummer
+    """)
+List<SemesterplanEintrag> findAllForUser(
+        @Param("benutzerId") Long benutzerId
+);
 }
