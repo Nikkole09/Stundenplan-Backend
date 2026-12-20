@@ -56,9 +56,10 @@ public class AdminModulService {
                 request.modulTyp(),
                 request.ects()
         );
+// Angebotssemester des neuen Moduls setzen.
+modul.setAngebotssemester(request.angebotssemester());
 
-        return toResponse(modulRepository.save(modul));
-    }
+return toResponse(modulRepository.save(modul)); }
 
     /**
      * Bearbeitet ein vorhandenes Modul.
@@ -92,6 +93,7 @@ public class AdminModulService {
         modul.setSemester(request.semester());
         modul.setModulTyp(request.modulTyp());
         modul.setEcts(request.ects());
+        modul.setAngebotssemester(request.angebotssemester());
 
         return toResponse(modulRepository.save(modul));
     }
@@ -114,14 +116,15 @@ public class AdminModulService {
     private AdminModulResponse toResponse(Modul modul) {
 
         return new AdminModulResponse(
-                modul.getId(),
-                modul.getNummer(),
-                modul.getName(),
-                modul.getSemester(),
-                modul.getModulTyp(),
-                modul.getEcts(),
-                modul.getStudienordnung().getId(),
-                modul.getStudienordnung().getKennung()
-        );
+        modul.getId(),
+        modul.getNummer(),
+        modul.getName(),
+        modul.getSemester(),
+        modul.getModulTyp(),
+        modul.getEcts(),
+        modul.getStudienordnung().getId(),
+        modul.getStudienordnung().getKennung(),
+        modul.getAngebotssemester()
+);
     }
 }
