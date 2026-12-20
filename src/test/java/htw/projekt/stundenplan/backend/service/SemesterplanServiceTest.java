@@ -36,7 +36,8 @@ class SemesterplanServiceTest {
         semesterplanService = new SemesterplanService(
                 modulRepository,
                 fortschrittRepository,
-                semesterplanRepository
+                semesterplanRepository,
+                mock(DashboardService.class)
         );
     }
 
