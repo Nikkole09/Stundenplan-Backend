@@ -64,6 +64,7 @@ public interface ModulRepository extends JpaRepository<Modul, Long> {
         m.ects,
         m.studienordnung.id,
         m.studienordnung.kennung
+        m.angebotssemester
     )
     FROM Modul m
     ORDER BY m.studienordnung.id, m.semester, m.nummer
