@@ -1,9 +1,13 @@
 
 package htw.projekt.stundenplan.backend.controller;
 
+import java.util.List;
+
 import htw.projekt.stundenplan.backend.dto.ProfessorCreateRequest;
 import htw.projekt.stundenplan.backend.dto.ProfessorCreateResponse;
+import htw.projekt.stundenplan.backend.dto.BenutzerkontoResponse;
 import htw.projekt.stundenplan.backend.service.ProfessorService;
+import htw.projekt.stundenplan.backend.service.BenutzerkontoService;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -22,7 +26,8 @@ import org.springframework.web.bind.annotation.*;
  * REST-Controller für administrative Funktionen.
  *
  * Ermöglicht Administratorinnen das Anlegen
- * neuer Professorenkonten.
+ * neuer Professorenkonten und das Abrufen
+ * bestehender Professoren- und Studierendenkonten.
  *
  * @author Nicole Eisner
  */
@@ -35,9 +40,14 @@ import org.springframework.web.bind.annotation.*;
 public class AdminController {
 
     private final ProfessorService professorService;
+    private final BenutzerkontoService benutzerkontoService;
 
-    public AdminController(ProfessorService professorService) {
+    public AdminController(
+            ProfessorService professorService,
+            BenutzerkontoService benutzerkontoService) {
+
         this.professorService = professorService;
+        this.benutzerkontoService = benutzerkontoService;
     }
 
     /**
@@ -92,5 +102,46 @@ public class AdminController {
                 .status(HttpStatus.CREATED)
                 .cacheControl(CacheControl.noStore())
                 .body(response);
+    }
+
+    /**
+     * Ruft alle Professoren- und Studierendenkonten ab.
+     *
+     * @return Liste der benötigten Kontodaten
+     */
+    @Operation(
+        summary = "Benutzerkonten abrufen",
+        description = "Lädt alle Professoren- und Studierendenkonten "
+            + "mit ID, Name, E-Mail-Adresse und Rolle. "
+            + "Sensible Daten werden nicht zurückgegeben. "
+            + "Nur Administratorinnen dürfen diesen Endpunkt aufrufen."
+    )
+    @SecurityRequirement(name = "bearerAuth")
+    @ApiResponses(value = {
+        @ApiResponse(
+            responseCode = "200",
+            description = "Benutzerkonten erfolgreich abgerufen"
+        ),
+        @ApiResponse(
+            responseCode = "401",
+            description = "Nicht authentifiziert"
+        ),
+        @ApiResponse(
+            responseCode = "403",
+            description = "Keine Administratorberechtigung"
+        )
+    })
+    @GetMapping("/accounts")
+    public ResponseEntity<List<BenutzerkontoResponse>> getBenutzerkonten() {
+
+        // Professoren- und Studierendenkonten abrufen
+        List<BenutzerkontoResponse> konten =
+                benutzerkontoService.getBenutzerkonten();
+
+        // Kontenliste zurückgeben, ohne die Antwort zu cachen
+        return ResponseEntity
+                .ok()
+                .cacheControl(CacheControl.noStore())
+                .body(konten);
     }
 }
