@@ -1,8 +1,22 @@
 package htw.projekt.stundenplan.backend.entity;
 
-import jakarta.persistence.*;
 import java.util.ArrayList;
 import java.util.List;
+
+import jakarta.persistence.CascadeType;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToMany;
+import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 
 /**
  * Entity für ein Modul im Studium (z. B. "Programmieren 1")
@@ -45,6 +59,11 @@ public class Modul {
     @Column(nullable = false)
     private Integer ects; // ECTS-Punkte des Moduls
 
+    // Gibt an, in welchem Semester das Modul angeboten wird.
+@Enumerated(EnumType.STRING)
+@Column(name = "angebotssemester", length = 20)
+private Angebotssemester angebotssemester;
+
     // Liste der Unterteile dieses Moduls (z. B. Vorlesung, Übung)
     @OneToMany(mappedBy = "modul", cascade = CascadeType.ALL,    // Wenn das Modul gelöscht wird, werden auch seine Teile gelöscht (Cascade/OrphanRemoval)
             orphanRemoval = true) //modulteil wird aus liste teile entfernt,wird autom aus db gelöscht 
@@ -76,6 +95,7 @@ public class Modul {
     public Integer getSemester() { return semester; }
     public String getModulTyp() { return modulTyp; }
     public Integer getEcts() { return ects; }
+    public Angebotssemester getAngebotssemester() { return angebotssemester;}
     public List<ModulTeil> getTeile() { return teile; }
 
     // Setter-Methoden zum Ändern
@@ -85,4 +105,5 @@ public class Modul {
     public void setSemester(Integer semester) { this.semester = semester; }
     public void setModulTyp(String modulTyp) { this.modulTyp = modulTyp; }
     public void setEcts(Integer ects) { this.ects = ects; }
-}
+public void setAngebotssemester(Angebotssemester angebotssemester) {  this.angebotssemester = angebotssemester;}
+    }

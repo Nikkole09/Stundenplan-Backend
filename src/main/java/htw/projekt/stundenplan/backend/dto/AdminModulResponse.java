@@ -1,5 +1,6 @@
 package htw.projekt.stundenplan.backend.dto;
 
+import htw.projekt.stundenplan.backend.entity.Angebotssemester;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
@@ -29,7 +30,10 @@ public record AdminModulResponse(
         @Schema(description = "ID der Studienordnung", example = "1")
         Long studienordnungId,
 
-        @Schema(description = "Kennung der StuPO", example = "08/24")
-        String studienordnungKennung
+      @Schema(description = "Kennung der StuPO", example = "08/24")
+String studienordnungKennung,
+
+@Schema(description = "Angebotssemester", example = "WINTERSEMESTER")
+Angebotssemester angebotssemester
 
 ) {}

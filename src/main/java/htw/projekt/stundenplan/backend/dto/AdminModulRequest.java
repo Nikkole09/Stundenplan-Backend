@@ -1,11 +1,11 @@
 package htw.projekt.stundenplan.backend.dto;
 
+import htw.projekt.stundenplan.backend.entity.Angebotssemester;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
-
 /**
  * Enthält die Eingabedaten zum Erstellen
  * und Bearbeiten eines Moduls.
@@ -33,6 +33,9 @@ public record AdminModulRequest(
 
     @NotNull(message = "Die Leistungspunkte sind erforderlich.")
     @Positive(message = "Die Leistungspunkte müssen größer als 0 sein.")
-    Integer ects
+   Integer ects,
+
+@NotNull(message = "Das Angebotssemester ist erforderlich.")
+Angebotssemester angebotssemester
 
 ) {}
