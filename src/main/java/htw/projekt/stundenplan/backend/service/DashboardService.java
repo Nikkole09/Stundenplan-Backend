@@ -83,35 +83,48 @@ public class DashboardService {
      * @param user angemeldete Benutzerin
      * return Module mit sichtbarem Status
     */
-   @Transactional (readOnly = true)
-   public List<DashboardModule> loadModules(Benutzerkonto user)
-   {
+@Transactional(readOnly = true)
+public List<DashboardModule> loadModules(Benutzerkonto user) {
+    return loadModules(user, false);
+}
+
+// Lädt auch die Wahlpflichtmodule für den persönlichen Semesterplan.
+@Transactional(readOnly = true)
+public List<DashboardModule> loadSemesterplanModules(Benutzerkonto user) {
+    return loadModules(user, true);
+}
+
+// Gemeinsame Lademethode für Dashboard und Semesterplan.
+private List<DashboardModule> loadModules(
+        Benutzerkonto user,
+        boolean mitWahlpflichtkatalog) {
     //ermittle die studienordung der Studentin,damit nur die passende module laden
-     Long studienordnungId = user.getStudienordnung().getId();
+    Long studienordnungId = user.getStudienordnung().getId();
 
      // Alle Module einschließlich ihrer Teilmodule laden.
-     List<Modul> module = modulRepository
-     .findDashboardModulesWithParts(studienordnungId);
+    List<Modul> module = modulRepository
+    .findDashboardModulesWithParts(studienordnungId);
 
      // Nach Semester und Modulnummer sortieren.
-     module.sort(
+    module.sort(
         Comparator.comparing(Modul::getSemester)
         .thenComparing(Modul::getNummer));
 
     // Persönliche Fortschritte einmal laden.
-     List<Fortschritt> fortschritte =
+    List<Fortschritt> fortschritte =
         fortschrittRepository.findAllForUser(user.getId());
 
-     Map<Long, Fortschritt> fortschrittNachModul =//lädt die persönlicheNoten -> hirim service werden die daten zsm geführt
-     fortschritte.stream()
+    Map<Long, Fortschritt> fortschrittNachModul =//lädt die persönlicheNoten -> hirim service werden die daten zsm geführt
+    fortschritte.stream()
             .collect(Collectors.toMap(
                 f -> f.getModul().getId(),
                 Function.identity()
             ));
 
      // Separate WP-Katalogeinträge nicht als Pflichtmodule anzeigen.
-     List<Modul> dashboardModule = module.stream()
-        .filter(modul -> !modul.getNummer().matches("(?i)WP\\d+"))
+    List<Modul> dashboardModule = module.stream()
+        .filter(modul -> mitWahlpflichtkatalog
+                || !modul.getNummer().matches("(?i)WP\\d+"))
         .toList();
 
      // Voraussetzungen aller Dashboard-Module gemeinsam ermitteln.
@@ -120,7 +133,7 @@ public class DashboardService {
             user, dashboardModule, fortschritte
         );
 
-     return dashboardModule.stream()
+    return dashboardModule.stream()
         .map(modul -> toDashboardModule(
             modul,
             fortschrittNachModul.get(modul.getId()),
@@ -129,7 +142,7 @@ public class DashboardService {
             )
         ))
         .toList();
-   }
+    }
 
    // Übersetzt den Datenbankstatus in den verdtändlichen API-Status
    private String toApiStatus(FortschrittStatus status){

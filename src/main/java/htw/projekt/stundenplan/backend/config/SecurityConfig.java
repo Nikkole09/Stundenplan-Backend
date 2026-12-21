@@ -116,6 +116,10 @@ public class SecurityConfig {
                         .requestMatchers("/api/admin", "/api/admin/**").hasAuthority("ROLE_ADMIN") // Nur Admins dürfen auf Admin-Endpunkte zugreifen
                         .requestMatchers("/api/statistik", "/api/statistik/**")// Nur Dozentinnen und Dozenten dürfen die Statistik sehen.
                         .hasAuthority("ROLE_PROF")// Nur Dozentinnen und Dozenten dürfen die Statistik sehen.
+                        
+                        .requestMatchers("/api/semesterplan", "/api/semesterplan/**")// Nur Studierende dürfen ihren persönlichen Semesterplan verwalten.
+                        .hasAuthority("ROLE_STUDENT")
+
                         .anyRequest().authenticated()//alle anderen Routen wie /api/dashboard sind nur mit gültigem JWT erreichbar (login und Reg sind öffenlich)
                 )
         .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);

@@ -4,16 +4,23 @@ import htw.projekt.stundenplan.backend.entity.Benutzerkonto;
 import htw.projekt.stundenplan.backend.entity.Fortschritt;
 import htw.projekt.stundenplan.backend.entity.Modul;
 import htw.projekt.stundenplan.backend.entity.Studienordnung;
+import htw.projekt.stundenplan.backend.entity.SemesterplanEintrag;
+import htw.projekt.stundenplan.backend.entity.SemesterplanSemester;
 import htw.projekt.stundenplan.backend.enums.FortschrittStatus;
 import htw.projekt.stundenplan.backend.repository.ModulRepository;
 import htw.projekt.stundenplan.backend.repository.FortschrittRepository;
 import htw.projekt.stundenplan.backend.repository.SemesterplanEintragRepository;
+import htw.projekt.stundenplan.backend.repository.SemesterplanSemesterRepository;
+import htw.projekt.stundenplan.backend.dto.dashboard.DashboardModule;
+import htw.projekt.stundenplan.backend.dto.semesterplan.SemesterplanResponse;
+import htw.projekt.stundenplan.backend.dto.semesterplan.SemesterplanSaveRequest;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Optional;
+import java.math.BigDecimal;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -23,6 +30,8 @@ class SemesterplanServiceTest {
     private ModulRepository modulRepository;
     private FortschrittRepository fortschrittRepository;
     private SemesterplanEintragRepository semesterplanRepository;
+    private DashboardService dashboardService;
+    private SemesterplanSemesterRepository semesterRepository;
 
     private SemesterplanService semesterplanService;
 
@@ -32,11 +41,16 @@ class SemesterplanServiceTest {
         modulRepository = mock(ModulRepository.class);
         fortschrittRepository = mock(FortschrittRepository.class);
         semesterplanRepository = mock(SemesterplanEintragRepository.class);
+        dashboardService = mock(DashboardService.class);
+        semesterRepository = mock(SemesterplanSemesterRepository.class);
 
         semesterplanService = new SemesterplanService(
                 modulRepository,
                 fortschrittRepository,
-                semesterplanRepository
+                semesterplanRepository,
+                dashboardService,
+                semesterRepository
+                
         );
     }
 
@@ -244,4 +258,234 @@ class SemesterplanServiceTest {
                 semesterplanService.pruefeModulzuordnung(benutzerin, 10L)
         );
     }
+
+
+    @Test
+void semesterplanMitLeerenSemesternUndBestandenemModulLaden() {
+
+    Studienordnung ordnung = erstelleStudienordnung(1L);
+    Benutzerkonto benutzerin = erstelleBenutzerin(ordnung);
+    Modul modul = erstelleModul(10L, ordnung);
+
+    when(ordnung.getKennung()).thenReturn("08/24");
+    when(ordnung.getGesamtEcts()).thenReturn(180);
+    when(benutzerin.getStudienjahrgang()).thenReturn("WiSe 2024/25");
+
+    SemesterplanEintrag eintrag =
+            new SemesterplanEintrag(benutzerin, modul, 1);
+
+    DashboardModule dashboardModul = new DashboardModule(
+            10L, "B11", "Programmierung 1", 6, 1,
+            "BESTANDEN", new BigDecimal("1.7"),
+            List.of(), List.of()
+    );
+
+    when(semesterplanRepository.findPlannedSemesterNumbers(1L))
+            .thenReturn(List.of(1, 2));
+
+    when(semesterplanRepository.findAllForUser(1L))
+            .thenReturn(List.of(eintrag));
+
+    when(dashboardService.loadSemesterplanModules(benutzerin))
+            .thenReturn(List.of(dashboardModul));
+
+    SemesterplanResponse ergebnis =
+            semesterplanService.ladeSemesterplan(benutzerin);
+
+    assertEquals(2, ergebnis.semester().size());
+    assertEquals("WiSe 2024/25", ergebnis.semester().get(0).zeitraum());
+    assertEquals("BESTANDEN",
+            ergebnis.semester().get(0).modules().getFirst().status());
+    assertEquals(new BigDecimal("1.7"),
+            ergebnis.semester().get(0).modules().getFirst().note());
+    assertTrue(ergebnis.semester().get(1).modules().isEmpty());
+}
+
+@Test
+void verfuegbareModuleImDtoFormatLaden() {
+
+    Studienordnung ordnung = erstelleStudienordnung(1L);
+    Benutzerkonto benutzerin = erstelleBenutzerin(ordnung);
+
+    Modul offen = erstelleModul(10L, ordnung);
+    Modul eingeplant = erstelleModul(20L, ordnung);
+
+    DashboardModule dtoOffen = new DashboardModule(
+            10L, "B11", "Programmierung 1", 6, 1,
+            "OFFEN", null, List.of(), List.of()
+    );
+
+    DashboardModule dtoEingeplant = new DashboardModule(
+            20L, "B15", "Mathematik", 5, 1,
+            "OFFEN", null, List.of(), List.of()
+    );
+
+    when(modulRepository
+            .findByStudienordnungIdOrderBySemesterAscNummerAsc(1L))
+            .thenReturn(List.of(offen, eingeplant));
+
+    when(fortschrittRepository.findAllForUser(1L))
+            .thenReturn(List.of());
+
+    when(semesterplanRepository.findPlannedModuleIds(1L))
+            .thenReturn(List.of(20L));
+
+    when(dashboardService.loadSemesterplanModules(benutzerin))
+            .thenReturn(List.of(dtoOffen, dtoEingeplant));
+
+    assertEquals(
+            List.of(dtoOffen),
+            semesterplanService.ladeVerfuegbareModule(benutzerin)
+    );
+}
+
+@Test
+void semesterplanMitModulUndLeeremSemesterSpeichern() {
+
+    Studienordnung ordnung = erstelleStudienordnung(1L);
+    Benutzerkonto benutzerin = erstelleBenutzerin(ordnung);
+    Modul modul = erstelleModul(10L, ordnung);
+
+    when(modulRepository.findById(10L))
+            .thenReturn(Optional.of(modul));
+
+    when(semesterplanRepository.findAllForUser(1L))
+            .thenReturn(List.of());
+
+    when(semesterRepository.findByBenutzer_IdOrderBySemesterNrAsc(1L))
+            .thenReturn(List.of());
+
+    when(fortschrittRepository.findAllForUser(1L))
+            .thenReturn(List.of());
+
+    SemesterplanSaveRequest request = new SemesterplanSaveRequest(
+            List.of(
+                    new SemesterplanSaveRequest.SemesterEintrag(
+                            1, List.of(10L)
+                    ),
+                    new SemesterplanSaveRequest.SemesterEintrag(
+                            2, List.of()
+                    )
+            )
+    );
+
+    semesterplanService.speichereSemesterplan(benutzerin, request);
+
+    verify(semesterRepository).save(argThat(
+            semester -> semester.getSemesterNr().equals(1)
+    ));
+
+    verify(semesterRepository).save(argThat(
+            semester -> semester.getSemesterNr().equals(2)
+    ));
+
+    verify(semesterplanRepository).save(argThat(
+            eintrag -> eintrag.getModul().getId().equals(10L)
+                    && eintrag.getSemesterNr().equals(1)
+    ));
+
+    verify(fortschrittRepository, never()).save(any());
+}
+
+@Test
+void bereitsEingeplantesBestandenesModulBleibtErhalten() {
+
+    Studienordnung ordnung = erstelleStudienordnung(1L);
+    Benutzerkonto benutzerin = erstelleBenutzerin(ordnung);
+    Modul modul = erstelleModul(10L, ordnung);
+
+    SemesterplanEintrag eintrag =
+            new SemesterplanEintrag(benutzerin, modul, 1);
+
+    SemesterplanSemester semester =
+            new SemesterplanSemester(benutzerin, 1);
+
+    Fortschritt fortschritt = erstelleBestandenenFortschritt(modul);
+
+    when(fortschrittRepository.findAllForUser(1L))
+            .thenReturn(List.of(fortschritt));
+
+    when(semesterplanRepository.findAllForUser(1L))
+            .thenReturn(List.of(eintrag));
+
+    when(semesterRepository.findByBenutzer_IdOrderBySemesterNrAsc(1L))
+            .thenReturn(List.of(semester));
+
+    SemesterplanSaveRequest request = new SemesterplanSaveRequest(
+            List.of(
+                    new SemesterplanSaveRequest.SemesterEintrag(
+                            1, List.of(10L)
+                    )
+            )
+    );
+
+    assertDoesNotThrow(() ->
+            semesterplanService.speichereSemesterplan(benutzerin, request)
+    );
+
+    verify(semesterplanRepository, never()).delete(any());
+    verify(semesterRepository, never()).delete(any());
+    verify(fortschrittRepository, never()).save(any());
+}
+
+@Test
+void doppelteSemesterzahlenWerdenAbgelehnt() {
+
+    Studienordnung ordnung = erstelleStudienordnung(1L);
+    Benutzerkonto benutzerin = erstelleBenutzerin(ordnung);
+
+    when(semesterplanRepository.findAllForUser(1L))
+            .thenReturn(List.of());
+
+    SemesterplanSaveRequest request = new SemesterplanSaveRequest(
+            List.of(
+                    new SemesterplanSaveRequest.SemesterEintrag(
+                            1, List.of()
+                    ),
+                    new SemesterplanSaveRequest.SemesterEintrag(
+                            1, List.of()
+                    )
+            )
+    );
+
+    assertThrows(IllegalArgumentException.class, () ->
+            semesterplanService.speichereSemesterplan(benutzerin, request)
+    );
+
+    verify(semesterRepository, never()).save(any());
+    verify(semesterplanRepository, never()).save(any());
+}
+
+@Test
+void doppelteModuleInVerschiedenenSemesternWerdenAbgelehnt() {
+
+    Studienordnung ordnung = erstelleStudienordnung(1L);
+    Benutzerkonto benutzerin = erstelleBenutzerin(ordnung);
+    Modul modul = erstelleModul(10L, ordnung);
+
+    SemesterplanEintrag eintrag =
+            new SemesterplanEintrag(benutzerin, modul, 1);
+
+    when(semesterplanRepository.findAllForUser(1L))
+            .thenReturn(List.of(eintrag));
+
+    SemesterplanSaveRequest request = new SemesterplanSaveRequest(
+            List.of(
+                    new SemesterplanSaveRequest.SemesterEintrag(
+                            1, List.of(10L)
+                    ),
+                    new SemesterplanSaveRequest.SemesterEintrag(
+                            2, List.of(10L)
+                    )
+            )
+    );
+
+    assertThrows(IllegalArgumentException.class, () ->
+            semesterplanService.speichereSemesterplan(benutzerin, request)
+    );
+
+    verify(semesterRepository, never()).save(any());
+    verify(semesterplanRepository, never()).save(any());
+    verify(semesterplanRepository, never()).delete(any());
+}
 }
