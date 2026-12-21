@@ -18,7 +18,12 @@ import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import io.swagger.v3.oas.annotations.Operation;
-
+import htw.projekt.stundenplan.backend.service.ProfilPasswortService;
+import htw.projekt.stundenplan.backend.dto.profil.PasswortAendernRequest;
+import org.springframework.web.bind.annotation.RequestBody;
+import java.util.Map;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * 
@@ -40,11 +45,14 @@ public class ProfilController {
    // }
    // private final CurrentUserService currentUserService;
    private final BenutzerkontoRepository benutzerkontoRepository;
+   private final ProfilPasswortService profilPasswortService;
 
     public ProfilController(CurrentUserService currentUserService,
-                        BenutzerkontoRepository benutzerkontoRepository) {
+                        BenutzerkontoRepository benutzerkontoRepository,
+                        ProfilPasswortService profilPasswortService) {
     this.currentUserService = currentUserService;
     this.benutzerkontoRepository = benutzerkontoRepository;
+    this.profilPasswortService = profilPasswortService;
 }
     @Operation(
     summary = "Eigenes Profil anzeigen",
@@ -169,6 +177,19 @@ public class ProfilController {
 
     return ResponseEntity.noContent().build();
 }
+@Operation(
+    summary = "Eigenes Passwort ändern",
+    description = "Ändert das Passwort der angemeldeten Professorin "
+            + "oder des angemeldeten Professors."
+)
+@PutMapping("/passwort")
+public ResponseEntity<Void> passwortAendern(
+        Authentication authentication,
+        @RequestBody PasswortAendernRequest request) {
+
+    profilPasswortService.passwortAendern(authentication, request);
+    return ResponseEntity.noContent().build();
+}
         
 
     // Enthält die Angaben, die auf der Profilseite angezeigt werden.
@@ -178,4 +199,20 @@ public class ProfilController {
             String rolle,
             String profilbildUrl
     ) {}
+
+ // Bei einem Fehler wird die Meldung an das Frontend geschickt   
+@ExceptionHandler(ResponseStatusException.class)
+public ResponseEntity<Map<String, String>> fehlerAntwort(
+        ResponseStatusException fehler) {
+
+    String meldung = fehler.getReason() != null
+            ? fehler.getReason()
+            : "Die Anfrage konnte nicht verarbeitet werden.";
+
+    return ResponseEntity
+            .status(fehler.getStatusCode())
+            .body(Map.of("message", meldung));
+}
+
+    
 }
