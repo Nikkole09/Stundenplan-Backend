@@ -103,6 +103,11 @@ public class Benutzerkonto {
         return name;
     }
 
+    // Speichert den neuen Namen, wenn die Studentin ihn im Profil ändert
+    public void setName(String name) {
+        this.name = name;
+    }
+
     public String getEmail() {
         return email;
     }
