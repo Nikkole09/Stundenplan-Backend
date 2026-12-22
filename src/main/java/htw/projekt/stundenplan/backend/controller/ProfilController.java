@@ -64,10 +64,10 @@ public class ProfilController {
         // Hier wird das Konto der angemeldeten Person geladen.
         Benutzerkonto konto = currentUserService.requireUser(authentication);
 
-        // Nur Studenten haben Studiengang, StuPO und Studienjahrgang
+        // Nur Studenten haben StuPO und Studienjahrgang
+        // Der Studiengang steht fest im Frontend, weil es nur einen gibt
         boolean istStudent = konto.getRolle().name().equals("ROLE_STUDENT");
 
-        String studiengang = null;
         String stupo = null;
         String studienjahrgang = null;
 
@@ -75,8 +75,7 @@ public class ProfilController {
             studienjahrgang = konto.getStudienjahrgang();
 
             if (konto.getStudienordnung() != null) {
-                studiengang = konto.getStudienordnung().getName();
-                stupo = konto.getStudienordnung().getKennung();
+                stupo = konto.getStudienordnung().getName();
             }
         }
 
@@ -86,7 +85,6 @@ public class ProfilController {
                 konto.getEmail(),
                 konto.getRolle().name(),
                 konto.getProfilbild() == null ? null : "/api/profil/bild",
-                studiengang,
                 stupo,
                 studienjahrgang
         );
@@ -260,7 +258,6 @@ public ResponseEntity<Void> passwortAendern(
             String email,
             String rolle,
             String profilbildUrl,
-            String studiengang,
             String stupo,
             String studienjahrgang
     ) {}
