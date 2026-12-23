@@ -23,6 +23,8 @@ import java.util.Optional;
 import java.math.BigDecimal;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.*;
 
 class SemesterplanServiceTest {
@@ -488,4 +490,51 @@ void doppelteModuleInVerschiedenenSemesternWerdenAbgelehnt() {
     verify(semesterplanRepository, never()).save(any());
     verify(semesterplanRepository, never()).delete(any());
 }
+        @Test
+        void neueModuleWerdenMitIhrerPositionGespeichert() {
+
+                Studienordnung ordnung = erstelleStudienordnung(1L);
+                Benutzerkonto benutzerin = erstelleBenutzerin(ordnung);
+
+                Modul erstesModul = erstelleModul(10L, ordnung);
+                Modul zweitesModul = erstelleModul(20L, ordnung);
+
+                when(modulRepository.findById(10L))
+                .thenReturn(Optional.of(erstesModul));
+
+                when(modulRepository.findById(20L))
+                .thenReturn(Optional.of(zweitesModul));
+
+                when(semesterplanRepository.findAllForUser(1L))
+                .thenReturn(List.of());
+
+                when(semesterRepository
+                .findByBenutzer_IdOrderBySemesterNrAsc(1L))
+                .thenReturn(List.of());
+
+                when(fortschrittRepository.findAllForUser(1L))
+                .thenReturn(List.of());
+
+                SemesterplanSaveRequest request = new SemesterplanSaveRequest(
+                        List.of(
+                                new SemesterplanSaveRequest.SemesterEintrag(
+                                        1, List.of(20L, 10L)
+                                )
+                        )
+                );
+
+                semesterplanService.speichereSemesterplan(
+                        benutzerin, request
+                );
+
+                verify(semesterplanRepository).save(argThat(
+                        eintrag -> eintrag.getModul().getId().equals(20L)
+                        && Integer.valueOf(0).equals(eintrag.getPosition())
+                ));
+
+                verify(semesterplanRepository).save(argThat(
+                        eintrag -> eintrag.getModul().getId().equals(10L)
+                        && Integer.valueOf(1).equals(eintrag.getPosition())
+                ));
+        }
 }
