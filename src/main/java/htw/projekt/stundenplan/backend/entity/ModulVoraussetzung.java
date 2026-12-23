@@ -7,7 +7,16 @@
 
 package htw.projekt.stundenplan.backend.entity;
 import htw.projekt.stundenplan.backend.enums.VoraussetzungTyp;
-import jakarta.persistence.*;
+import jakarta.persistence.Column;
+import jakarta.persistence.EmbeddedId;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.MapsId;
+import jakarta.persistence.Table;
 
 @Entity
 @Table(name = "modul_voraussetzung")
@@ -52,6 +61,11 @@ public class ModulVoraussetzung {
 
     public VoraussetzungTyp getVoraussetzungTyp() {
         return voraussetzungTyp;
+    }
+
+        // Ermöglicht die Änderung des Voraussetzungstyps (NV oder EV).
+    public void setVoraussetzungTyp(VoraussetzungTyp voraussetzungTyp) {
+        this.voraussetzungTyp = voraussetzungTyp;
     }
 
 }
