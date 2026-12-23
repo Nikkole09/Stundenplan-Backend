@@ -61,7 +61,7 @@ boolean existsByBenutzer_IdAndModul_Id(
     FROM SemesterplanEintrag e
     JOIN FETCH e.modul
     WHERE e.benutzer.id = :benutzerId
-    ORDER BY e.semesterNr, e.modul.nummer
+    ORDER BY e.semesterNr, e.position ASC
     """)
 List<SemesterplanEintrag> findAllForUser(
         @Param("benutzerId") Long benutzerId
