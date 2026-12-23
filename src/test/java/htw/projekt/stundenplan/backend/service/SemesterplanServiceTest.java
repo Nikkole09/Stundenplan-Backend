@@ -729,4 +729,42 @@ void doppelteModuleInVerschiedenenSemesternWerdenAbgelehnt() {
                 verify(semesterRepository, never())
                 .delete(erstesSemester);
         }
+
+        @Test
+        void DoppelteModuleInnerhalbEinesSemestersWerdenAbgelehnt() {
+
+                Studienordnung ordnung = erstelleStudienordnung(1L);
+                Benutzerkonto benutzerin = erstelleBenutzerin(ordnung);
+
+                Modul modul = erstelleModul(10L, ordnung);
+
+                SemesterplanEintrag eintrag =
+                new SemesterplanEintrag(
+                        benutzerin, modul, 1, 0
+                );
+
+                when(semesterplanRepository.findAllForUser(1L))
+                .thenReturn(List.of(eintrag));
+
+                SemesterplanSaveRequest request =
+                new SemesterplanSaveRequest(
+                        List.of(
+                                new SemesterplanSaveRequest.SemesterEintrag(
+                                        1, List.of(10L, 10L)
+                                )
+                        )
+                );
+
+                assertThrows(
+                        IllegalArgumentException.class,
+                        () -> semesterplanService.speichereSemesterplan(
+                                benutzerin, request
+                        )
+                );
+
+                verify(semesterplanRepository, never()).save(any());
+                verify(semesterplanRepository, never()).delete(any());
+                verify(semesterRepository, never()).save(any());
+                verify(semesterRepository, never()).delete(any());
+        }
 }
