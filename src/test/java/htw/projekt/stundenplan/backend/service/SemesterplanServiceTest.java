@@ -588,4 +588,56 @@ void doppelteModuleInVerschiedenenSemesternWerdenAbgelehnt() {
                 verify(semesterplanRepository).save(ersterEintrag);
                 verify(semesterplanRepository).save(zweiterEintrag);
         }
+
+        @Test
+        void ModulKannInAnderesSemesterVerschobenWerden() {
+                Studienordnung ordnung = erstelleStudienordnung(1L);
+                Benutzerkonto benutzerin = erstelleBenutzerin(ordnung);
+
+                Modul modul = erstelleModul(10L, ordnung);
+                Modul weiteresModul = erstelleModul(20L, ordnung);
+
+                SemesterplanEintrag eintrag =
+                new SemesterplanEintrag(
+                        benutzerin, modul, 3, 0
+                );
+
+                SemesterplanEintrag weitererEintrag =
+                new SemesterplanEintrag(
+                        benutzerin, weiteresModul, 4, 0
+                );
+
+                when(semesterplanRepository.findAllForUser(1L))
+                .thenReturn(List.of(eintrag, weitererEintrag));
+
+                when(semesterRepository
+                .findByBenutzer_IdOrderBySemesterNrAsc(1L))
+                .thenReturn(List.of(
+                        new SemesterplanSemester(benutzerin, 3),
+                        new SemesterplanSemester(benutzerin, 4)
+                ));
+
+                SemesterplanSaveRequest request =
+                new SemesterplanSaveRequest(
+                        List.of(
+                                new SemesterplanSaveRequest.SemesterEintrag(
+                                        3, List.of()
+                                ),
+                                new SemesterplanSaveRequest.SemesterEintrag(
+                                        4, List.of(20L, 10L)
+                                )
+                        )
+                );
+
+                semesterplanService.speichereSemesterplan(
+                        benutzerin, request
+                );
+
+                assertEquals(4, eintrag.getSemesterNr());
+                assertEquals(1, eintrag.getPosition());
+
+                verify(semesterplanRepository).save(eintrag);
+                verify(semesterplanRepository, never()).delete(any());
+                verify(semesterRepository, never()).delete(any());
+        }
 }
