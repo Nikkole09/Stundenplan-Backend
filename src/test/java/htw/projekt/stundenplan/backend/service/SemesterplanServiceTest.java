@@ -767,4 +767,69 @@ void doppelteModuleInVerschiedenenSemesternWerdenAbgelehnt() {
                 verify(semesterRepository, never()).save(any());
                 verify(semesterRepository, never()).delete(any());
         }
+
+        @Test
+        void PlanbearbeitungVeraendertKeineStudienleistungen() {
+
+                Studienordnung ordnung = erstelleStudienordnung(1L);
+                Benutzerkonto benutzerin = erstelleBenutzerin(ordnung);
+
+                Modul bestandenesModul = erstelleModul(10L, ordnung);
+                Modul neuesModul = erstelleModul(20L, ordnung);
+
+                Fortschritt fortschritt =
+                new Fortschritt(benutzerin, bestandenesModul);
+
+                fortschritt.setStatus(FortschrittStatus.BESTANDEN);
+                fortschritt.setNote(new BigDecimal("1.7"));
+
+                SemesterplanEintrag eintrag =
+                new SemesterplanEintrag(
+                        benutzerin, bestandenesModul, 1, 0
+                );
+
+                when(semesterplanRepository.findAllForUser(1L))
+                .thenReturn(List.of(eintrag));
+
+                when(semesterRepository
+                .findByBenutzer_IdOrderBySemesterNrAsc(1L))
+                .thenReturn(List.of(
+                        new SemesterplanSemester(benutzerin, 1)
+                ));
+
+                when(modulRepository.findById(20L))
+                .thenReturn(Optional.of(neuesModul));
+
+                when(fortschrittRepository.findAllForUser(1L))
+                .thenReturn(List.of(fortschritt));
+
+                SemesterplanSaveRequest request =
+                new SemesterplanSaveRequest(
+                        List.of(
+                                new SemesterplanSaveRequest.SemesterEintrag(
+                                        1, List.of(20L)
+                                )
+                        )
+                );
+
+                semesterplanService.speichereSemesterplan(
+                        benutzerin, request
+                );
+
+                assertEquals(
+                        FortschrittStatus.BESTANDEN,
+                        fortschritt.getStatus()
+                );
+
+                assertEquals(
+                        new BigDecimal("1.7"),
+                        fortschritt.getNote()
+                );
+
+                verify(semesterplanRepository).delete(eintrag);
+
+                verify(fortschrittRepository).findAllForUser(1L);
+
+                verifyNoMoreInteractions(fortschrittRepository);
+        }
 }
