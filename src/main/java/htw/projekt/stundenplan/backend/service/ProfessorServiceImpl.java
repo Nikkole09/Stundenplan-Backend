@@ -57,12 +57,12 @@ public class ProfessorServiceImpl implements ProfessorService {
                 .trim()
                 .toLowerCase(Locale.ROOT);
 
-        // Prüfen, ob die E-Mail bereits existiert
-        if (benutzerkontoRepository.findByEmail(email).isPresent()) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "E-Mail ist bereits registriert"
-            );
+        // Prüfen, ob die E-Mail unabhängig von der Schreibweise bereits existiert
+        if (benutzerkontoRepository.findByEmailIgnoreCase(email).isPresent()) {
+          throw new ResponseStatusException(
+            HttpStatus.CONFLICT,
+            "E-Mail ist bereits registriert"
+           );
         }
 
         // Zufälliges Initialpasswort generieren

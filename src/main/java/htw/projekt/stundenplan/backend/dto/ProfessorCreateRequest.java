@@ -2,6 +2,7 @@ package htw.projekt.stundenplan.backend.dto;
 
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 
 /**
  * Name: ProfessorCreateRequest
@@ -26,10 +27,15 @@ public class ProfessorCreateRequest {
     @NotBlank(message = "Der Name darf nicht leer sein.")
     private String name;
 
-    /** E-Mail-Adresse des Professors. */
-    @NotBlank(message = "Die E-Mail-Adresse darf nicht leer sein.")
-    @Email(message = "Bitte eine gültige E-Mail-Adresse eingeben.")
-    private String email;
+ /** E-Mail-Adresse des Professors. */
+@NotBlank(message = "Die E-Mail-Adresse darf nicht leer sein.")
+@Email(message = "Bitte eine gültige E-Mail-Adresse eingeben.")
+@Pattern(
+    regexp = "^[^\\s@]+@htw-berlin\\.de$",
+    flags = Pattern.Flag.CASE_INSENSITIVE,
+    message = "Die E-Mail-Adresse muss auf @htw-berlin.de enden."
+)
+private String email;
 
     /**
      * Erstellt ein leeres ProfessorCreateRequest-Objekt.
