@@ -288,6 +288,7 @@ Map<Long, SemesterplanEintrag> bisherigeEintraege =
 Set<Integer> semesterNummern = new HashSet<>();
 Map<Long, Integer> gewuenschteModule = new HashMap<>();
 Map<Long, Modul> neueModule = new HashMap<>();
+Map<Long, Integer> gewuenschtePositionen = new HashMap<>();
 
     // Überprüft zunächst den gesamten übermittelten Semesterplan.
 for (var semester : request.semester()) {
@@ -311,7 +312,10 @@ for (var semester : request.semester()) {
         );
         }
 
-        for (Long modulId : semester.modulIds()) {
+        for (int position = 0;
+        position < semester.modulIds().size();
+        position++) {
+                Long modulId = semester.modulIds().get(position);
 
         if (modulId == null || modulId < 1) {
                 throw new IllegalArgumentException(
@@ -345,7 +349,8 @@ for (var semester : request.semester()) {
                 neueModule.put(modulId, modul);
         }
 
-        gewuenschteModule.put(modulId, semester.semesterNr());
+                gewuenschteModule.put(modulId, semester.semesterNr());
+                gewuenschtePositionen.put(modulId, position);
         }
 }
 
@@ -381,6 +386,7 @@ for (Map.Entry<Long, Integer> zuordnung : gewuenschteModule.entrySet()) {
 
         Long modulId = zuordnung.getKey();
         Integer semesterNr = zuordnung.getValue();
+        Integer position = gewuenschtePositionen.get(modulId);
 
         if (bisherigeEintraege.containsKey(modulId)) {
 
@@ -397,7 +403,8 @@ for (Map.Entry<Long, Integer> zuordnung : gewuenschteModule.entrySet()) {
                 new SemesterplanEintrag(
                         benutzerin,
                         neueModule.get(modulId),
-                        semesterNr
+                        semesterNr,
+                        position
                 )
         );
         }
