@@ -17,7 +17,6 @@ import htw.projekt.stundenplan.backend.dto.semesterplan.SemesterplanResponse;
 import htw.projekt.stundenplan.backend.dto.semesterplan.SemesterplanSemesterResponse;
 import htw.projekt.stundenplan.backend.dto.semesterplan.SemesterplanSaveRequest;
 import htw.projekt.stundenplan.backend.entity.SemesterplanSemester;
-import htw.projekt.stundenplan.backend.entity.SemesterplanEintrag;
 import htw.projekt.stundenplan.backend.util.Semesterzeitraum;
 
 
@@ -392,8 +391,9 @@ for (Map.Entry<Long, Integer> zuordnung : gewuenschteModule.entrySet()) {
 
         SemesterplanEintrag eintrag = bisherigeEintraege.get(modulId);
 
-        if (!eintrag.getSemesterNr().equals(semesterNr)) {
+        if (!eintrag.getSemesterNr().equals(semesterNr)|| !position.equals(eintrag.getPosition())) {
                 eintrag.setSemesterNr(semesterNr);
+                eintrag.setPosition(position);
                 semesterplanRepository.save(eintrag);
         }
 
