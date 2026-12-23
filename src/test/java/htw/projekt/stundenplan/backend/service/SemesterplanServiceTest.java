@@ -537,4 +537,55 @@ void doppelteModuleInVerschiedenenSemesternWerdenAbgelehnt() {
                         && Integer.valueOf(1).equals(eintrag.getPosition())
                 ));
         }
+
+        @Test
+        void ModulreihenfolgeInnerhalbEinesSemestersAendern() {
+
+                Studienordnung ordnung = erstelleStudienordnung(1L);
+                Benutzerkonto benutzerin = erstelleBenutzerin(ordnung);
+
+                Modul erstesModul = erstelleModul(10L, ordnung);
+                Modul zweitesModul = erstelleModul(20L, ordnung);
+
+                SemesterplanEintrag ersterEintrag =
+                new SemesterplanEintrag(
+                        benutzerin, erstesModul, 1, 0
+                );
+
+                SemesterplanEintrag zweiterEintrag =
+                new SemesterplanEintrag(
+                        benutzerin, zweitesModul, 1, 1
+                );
+
+                when(semesterplanRepository.findAllForUser(1L))
+                .thenReturn(List.of(ersterEintrag, zweiterEintrag));
+
+                when(semesterRepository
+                .findByBenutzer_IdOrderBySemesterNrAsc(1L))
+                .thenReturn(List.of(
+                        new SemesterplanSemester(benutzerin, 1)
+                ));
+
+                SemesterplanSaveRequest request =
+                new SemesterplanSaveRequest(
+                        List.of(
+                                new SemesterplanSaveRequest.SemesterEintrag(
+                                        1, List.of(20L, 10L)
+                                )
+                        )
+                );
+
+                semesterplanService.speichereSemesterplan(
+                        benutzerin, request
+                );
+
+                assertEquals(1, ersterEintrag.getPosition());
+                assertEquals(0, zweiterEintrag.getPosition());
+
+                assertEquals(1, ersterEintrag.getSemesterNr());
+                assertEquals(1, zweiterEintrag.getSemesterNr());
+
+                verify(semesterplanRepository).save(ersterEintrag);
+                verify(semesterplanRepository).save(zweiterEintrag);
+        }
 }
