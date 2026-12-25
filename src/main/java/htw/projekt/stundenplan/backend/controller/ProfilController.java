@@ -64,13 +64,31 @@ public class ProfilController {
         // Hier wird das Konto der angemeldeten Person geladen.
         Benutzerkonto konto = currentUserService.requireUser(authentication);
 
+        // Nur Studenten haben StuPO und Studienjahrgang
+        // Der Studiengang steht fest im Frontend, weil es nur einen gibt
+        boolean istStudent = konto.getRolle().name().equals("ROLE_STUDENT");
+
+        String stupo = null;
+        String studienjahrgang = null;
+
+        if (istStudent) {
+            studienjahrgang = konto.getStudienjahrgang();
+
+            if (konto.getStudienordnung() != null) {
+                stupo = konto.getStudienordnung().getName();
+            }
+        }
+
         // Wenn kein Profilbild dann werden die Initialen angezeigt.
         return new ProfilResponse(
                 konto.getName(),
                 konto.getEmail(),
                 konto.getRolle().name(),
-                konto.getProfilbild() == null ? null : "/api/profil/bild"
+                konto.getProfilbild() == null ? null : "/api/profil/bild",
+                stupo,
+                studienjahrgang
         );
+
     }
 
     @Operation(
@@ -190,6 +208,48 @@ public ResponseEntity<Void> passwortAendern(
     profilPasswortService.passwortAendern(authentication, request);
     return ResponseEntity.noContent().build();
 }
+
+    @Operation(
+            summary = "Eigenen Namen ändern",
+            description = "Ändert den Namen der angemeldeten Studentin. "
+                    + "Nur Studenten dürfen ihren Namen ändern."
+    )
+    @PutMapping("/name")
+    public ResponseEntity<Void> nameAendern(
+            Authentication authentication,
+            @RequestBody NameAendernRequest request) {
+
+        // Das eigene Benutzerkonto laden
+        Benutzerkonto konto = currentUserService.requireUser(authentication);
+
+        // Nur Studenten dürfen ihren Namen ändern
+        if (!konto.getRolle().name().equals("ROLE_STUDENT")) {
+            return ResponseEntity.status(403).build();
+        }
+
+        // Der Name darf nicht leer sein
+        if (request.name() == null || request.name().isBlank()) {
+            return ResponseEntity.badRequest().build();
+        }
+
+        String neuerName = request.name().trim();
+
+        // Gleiche Prüfung wie bei der Registrierung: Vorname und Nachname
+        if (!neuerName.matches("^[A-Za-zÄÖÜäöü-]+\\s+[A-Za-zÄÖÜäöü-]+$")) {
+            return ResponseEntity.badRequest().build();
+        }
+
+        // Neuen Namen im Benutzerkonto speichern
+        konto.setName(neuerName);
+        benutzerkontoRepository.save(konto);
+
+        return ResponseEntity.noContent().build();
+    }
+
+    // Enthält den neuen Namen, der vom Frontend geschickt wird
+    public record NameAendernRequest(
+            String name
+    ) {}
         
 
     // Enthält die Angaben, die auf der Profilseite angezeigt werden.
@@ -197,7 +257,9 @@ public ResponseEntity<Void> passwortAendern(
             String name,
             String email,
             String rolle,
-            String profilbildUrl
+            String profilbildUrl,
+            String stupo,
+            String studienjahrgang
     ) {}
 
  // Bei einem Fehler wird die Meldung an das Frontend geschickt   
