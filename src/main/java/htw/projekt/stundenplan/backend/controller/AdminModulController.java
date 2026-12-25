@@ -2,10 +2,13 @@
 package htw.projekt.stundenplan.backend.controller;
 
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -14,6 +17,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 import htw.projekt.stundenplan.backend.dto.AdminModulRequest;
 import htw.projekt.stundenplan.backend.dto.AdminModulResponse;
@@ -307,4 +311,35 @@ public class AdminModulController {
                 lpVoraussetzungId
         );
     }
+    // Gibt konkrete Fehlermeldungen an das Frontend zurück.
+@ExceptionHandler(ResponseStatusException.class)
+public ResponseEntity<Map<String, String>> fehlerAntwort(
+        ResponseStatusException fehler) {
+
+    String meldung = fehler.getReason() != null
+            ? fehler.getReason()
+            : "Die Anfrage konnte nicht verarbeitet werden.";
+
+    return ResponseEntity
+            .status(fehler.getStatusCode())
+            .body(Map.of("message", meldung));
+}
+
+// Gibt Fehlermeldungen bei ungültigen Eingabefeldern zurück.
+@ExceptionHandler(MethodArgumentNotValidException.class)
+public ResponseEntity<Map<String, String>> validierungsFehler(
+        MethodArgumentNotValidException fehler) {
+
+    String meldung = fehler.getBindingResult()
+            .getFieldErrors()
+            .stream()
+            .map(f -> f.getDefaultMessage())
+            .filter(m -> m != null)
+            .findFirst()
+            .orElse("Ungültige Eingabe.");
+
+    return ResponseEntity
+            .badRequest()
+            .body(Map.of("message", meldung));
+}
 }
