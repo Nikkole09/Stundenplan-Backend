@@ -166,7 +166,7 @@ Long benutzerId = benutzerin.getId();
             benutzerId,
             benutzerin.getName(),
             benutzerin.getEmail(),
-            null
+            benutzerin.getProfilbild() == null ? null : "/api/profil/bild" // Wenn kein Profilbild da ist, zeigt der Header die Initialen
     );
 
     // Lädt alle eingeplanten Semester einschließlich leerer Semester.
