@@ -56,7 +56,7 @@ public class DashboardController {
                 user.getId(),
                 user.getName(),
                 user.getEmail(),
-                null
+                user.getProfilbild() == null ? null : "/api/profil/bild" // Wenn kein Profilbild da ist, zeigt der Header die Initialen
         );
 
         List<DashboardModule> modules = dashboardService.loadModules(user);  // Module der Studienordnung und Fortschritte laden
