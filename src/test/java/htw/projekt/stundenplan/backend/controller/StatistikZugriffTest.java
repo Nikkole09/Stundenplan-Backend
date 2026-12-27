@@ -20,6 +20,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import htw.projekt.stundenplan.backend.service.ModulStatistikService;
 
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -43,6 +44,9 @@ class StatistikZugriffTest {
 
     @MockitoBean
     private StatistikService statistikService;
+
+    @MockitoBean
+    private ModulStatistikService modulStatistikService;
 
     @MockitoBean
     private JwtTokenProvider tokenProvider;
