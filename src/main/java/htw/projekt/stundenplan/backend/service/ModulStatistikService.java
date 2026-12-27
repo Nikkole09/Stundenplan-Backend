@@ -109,7 +109,7 @@ public class ModulStatistikService {
             // hier wird der Durchschnitt  auf eine Nachkomma Stelle aufgerundet
             BigDecimal durchschnitt = null;
 
-            if (anzahlNoten > 0) {
+            if (anzahlNoten >= 2) {
                 durchschnitt = notensumme.divide(
                         BigDecimal.valueOf(anzahlNoten),
                         1,
