@@ -171,4 +171,42 @@ public class SemesterplanVoraussetzungsServiceTest {
         assertEquals(1, hinweise.getFirst().semesterNr());
     }
 
+    @Test
+    void voraussetzungenWerdenNachPlanAenderungenNeuBewertet() {
+
+        Modul nv = erstelleModul(10L, "B11", 1, 6);
+        Modul ziel = erstelleModul(20L, "B21", 2, 6);
+
+        when(modulRepository.findByStudienordnungId(1L))
+        .thenReturn(List.of(nv, ziel));
+
+        ModulVoraussetzung regel = new ModulVoraussetzung(ziel, nv, VoraussetzungTyp.NV);
+
+        when(voraussetzungRepository.findAllByStudienordnungId(1L))
+        .thenReturn(List.of(regel));
+
+        // Voraussetzung wurde früher eingeplant.
+        assertTrue(service.ermittleHinweise(
+            benutzerin,
+            plan(
+                semester(1, 10L),
+                semester(2, 20L)
+            )
+        ).isEmpty());
+
+        // Voraussetzung wurde entfernt.
+        assertEquals(1, service.ermittleHinweise(
+            benutzerin,
+            plan(semester(2, 20L))
+        ).size());
+
+        // Voraussetzung wurde wieder hinzugefügt.
+        assertTrue(service.ermittleHinweise(
+            benutzerin,
+            plan(
+                semester(1, 10L),
+                semester(2, 20L)
+            )
+        ).isEmpty());
+    }
 }
