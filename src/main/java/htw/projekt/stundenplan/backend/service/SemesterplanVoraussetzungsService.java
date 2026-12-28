@@ -15,6 +15,7 @@ import org.springframework.stereotype.Service;
 
 import htw.projekt.stundenplan.backend.dto.dashboard.DashboardModule.Voraussetzung;
 import htw.projekt.stundenplan.backend.dto.semesterplan.SemesterplanSaveRequest;
+import htw.projekt.stundenplan.backend.dto.semesterplan.SemesterplanVoraussetzungshinweis;
 import htw.projekt.stundenplan.backend.entity.Benutzerkonto;
 import htw.projekt.stundenplan.backend.entity.Modul;
 import htw.projekt.stundenplan.backend.repository.FortschrittRepository;
@@ -181,5 +182,43 @@ public class SemesterplanVoraussetzungsService {
             bestandeneModuleNachModul
         );
 
+    }
+
+    // Erstellt einen verständlichen Hinweis zur fehlenden Voraussetzung.
+    private SemesterplanVoraussetzungshinweis erstelleHinweis(Long modulId, Integer semesterNr, Voraussetzung voraussetzung){
+        String typ = voraussetzung.typ();
+        String begruendung;
+
+        Integer fehlendeLp = null;
+
+        // Fehlende LP-Voraussetzung
+        if (voraussetzung.erforderlicheLp() != null) {
+            typ = "LP";
+
+            fehlendeLp = voraussetzung.erforderlicheLp() - voraussetzung.erreichteLp();
+
+            begruendung = "Es werden mindestens " + voraussetzung.erforderlicheLp()
+            + " LP benötigt. Voraussichtlich stehen " + voraussetzung.erreichteLp()
+            + " LP zur Verfügung. Es fehlen noch " + fehlendeLp + " LP.";
+        } else if ("NV".equals(typ)){
+            begruendung =
+            "Die notwendige Voraussetzung "
+            + voraussetzung.beschreibung()
+            + " ist voraussichtlich nicht erfüllt.";
+        } else {
+            begruendung =
+            "Die empfohlene Voraussetzung "
+            + voraussetzung.beschreibung()
+            + " ist voraussichtlich nicht erfüllt.";
+        }
+        return new SemesterplanVoraussetzungshinweis(
+            modulId,
+            semesterNr,
+            typ,
+            begruendung,
+            voraussetzung.erforderlicheLp(),
+            voraussetzung.erreichteLp(),
+            fehlendeLp
+        );
     }
 }
