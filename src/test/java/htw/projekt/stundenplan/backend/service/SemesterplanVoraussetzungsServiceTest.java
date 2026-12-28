@@ -375,4 +375,20 @@ public class SemesterplanVoraussetzungsServiceTest {
             )
         );
     }
+
+    @Test
+    void moduleAusserhalbDerEigenenStudienordnungWerdenAbgelehnt() {
+
+        Modul eigenesModul = erstelleModul(10L, "B11", 1, 6);
+
+        when(modulRepository.findByStudienordnungId(1L)).thenReturn(List.of(eigenesModul));
+
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> service.ermittleHinweise(
+                benutzerin,
+                plan(semester(1, 99L))
+            )
+        );
+    }
 }
