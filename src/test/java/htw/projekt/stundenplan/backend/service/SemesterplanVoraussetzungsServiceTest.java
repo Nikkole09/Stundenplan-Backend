@@ -1,8 +1,13 @@
 package htw.projekt.stundenplan.backend.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
@@ -21,6 +26,7 @@ import htw.projekt.stundenplan.backend.entity.ModulVoraussetzung;
 import htw.projekt.stundenplan.backend.entity.Studienordnung;
 import htw.projekt.stundenplan.backend.enums.FortschrittStatus;
 import htw.projekt.stundenplan.backend.enums.VoraussetzungTyp;
+import htw.projekt.stundenplan.backend.exception.BelegungsregelException;
 import htw.projekt.stundenplan.backend.repository.FortschrittRepository;
 import htw.projekt.stundenplan.backend.repository.ModulLpVoraussetzungRepository;
 import htw.projekt.stundenplan.backend.repository.ModulRepository;
@@ -301,5 +307,53 @@ public class SemesterplanVoraussetzungsServiceTest {
             new BigDecimal("1.7"),
             fortschritt.getNote()
         );
+    }
+
+    @Test
+    void vorausschauendePlanungHebtTatsaechlicheBelegungssperreNichtAuf() {
+        Modul nv = erstelleModul(10L, "B11", 1, 6);
+        Modul ziel = erstelleModul(20L, "B21", 2, 6);
+
+        when(modulRepository.findByStudienordnungId(1L))
+        .thenReturn(List.of(nv, ziel));
+
+        Fortschritt fortschritt = new Fortschritt(benutzerin, nv);
+
+        fortschritt.setStatus(FortschrittStatus.OFFEN);
+
+        when(fortschrittRepository.findAllForUser(1L)).thenReturn(List.of(fortschritt));
+
+        ModulVoraussetzung regel = new ModulVoraussetzung(ziel, nv, VoraussetzungTyp.NV);
+
+        when(voraussetzungRepository.findAllByStudienordnungId(1L))
+        .thenReturn(List.of(regel));
+
+        when(voraussetzungRepository.findByModul_Id(20L)).thenReturn(List.of(regel));
+
+        when(lpRepository.findByModul_Id(20L)).thenReturn(List.of());
+
+        // Die geplante Voraussetzung gilt als voraussichtlich erfüllt.
+        assertTrue(service.ermittleHinweise(
+            benutzerin,
+            plan(
+                semester(1, 10L),
+                semester(2, 20L)
+            )
+        ).isEmpty());
+
+        // Die tatsächliche Belegung bleibt weiterhin nicht möglich.
+        assertThrows(
+            BelegungsregelException.class,
+            () -> belegungsregelService.pruefeBelegung(
+                benutzerin, ziel
+            )
+        );
+
+        assertEquals(FortschrittStatus.OFFEN, fortschritt.getStatus());
+
+        assertNull(fortschritt.getNote());
+
+        verify(fortschrittRepository, never()).save(any());
+        verify(fortschrittRepository, never()).delete(any());
     }
 }
