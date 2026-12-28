@@ -90,6 +90,27 @@ public class BelegungsregelService {
         );
     }
 
+        // Ermittelt tatsächlich bestandene Module ohne Doppelzählung.
+        List<Modul> ermittleBestandeneModule(
+        Benutzerkonto user,
+        List<Fortschritt> fortschritte) {
+
+                return fortschritte.stream()
+                .filter(f -> f.getStatus() == FortschrittStatus.BESTANDEN)
+                .map(Fortschritt::getModul)
+                .filter(m -> m.getStudienordnung().getId()
+                        .equals(user.getStudienordnung().getId())
+                )
+                .collect(Collectors.toMap(
+                        Modul::getId,
+                        m -> m,
+                        (a, b) -> a
+                ))
+                .values()
+                .stream()
+                .toList();
+        }
+
     // Wertet bereits geladene Fortschritte und Voraussetzungen aus.
     private List<Voraussetzung> ermittleVoraussetzungen(
             Benutzerkonto user,
@@ -99,19 +120,7 @@ public class BelegungsregelService {
             List<ModulLpVoraussetzung> lpVoraussetzungen) {
 
         // Bestandene Module der eigenen Studienordnung ermitteln.
-        List<Modul> bestandeneModule = fortschritte.stream()
-                .filter(f -> f.getStatus() == FortschrittStatus.BESTANDEN)
-                .map(Fortschritt::getModul)
-                .filter(m -> m.getStudienordnung().getId()
-                        .equals(user.getStudienordnung().getId()))
-                .collect(Collectors.toMap(
-                        Modul::getId,
-                        m -> m,
-                        (a, b) -> a
-                ))
-                .values()
-                .stream()
-                .toList();
+        List<Modul> bestandeneModule = ermittleBestandeneModule(user, fortschritte);
 
         List<Voraussetzung> ergebnis = new ArrayList<>();
 
