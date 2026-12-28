@@ -4,6 +4,7 @@ package htw.projekt.stundenplan.backend.service;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
@@ -90,20 +91,17 @@ public class BelegungsregelService {
         );
     }
 
-    // Wertet bereits geladene Fortschritte und Voraussetzungen aus.
-    private List<Voraussetzung> ermittleVoraussetzungen(
-            Benutzerkonto user,
-            Modul modul,
-            List<Fortschritt> fortschritte,
-            List<ModulVoraussetzung> voraussetzungen,
-            List<ModulLpVoraussetzung> lpVoraussetzungen) {
+        // Ermittelt tatsächlich bestandene Module ohne Doppelzählung.
+        List<Modul> ermittleBestandeneModule(
+        Benutzerkonto user,
+        List<Fortschritt> fortschritte) {
 
-        // Bestandene Module der eigenen Studienordnung ermitteln.
-        List<Modul> bestandeneModule = fortschritte.stream()
+                return fortschritte.stream()
                 .filter(f -> f.getStatus() == FortschrittStatus.BESTANDEN)
                 .map(Fortschritt::getModul)
                 .filter(m -> m.getStudienordnung().getId()
-                        .equals(user.getStudienordnung().getId()))
+                        .equals(user.getStudienordnung().getId())
+                )
                 .collect(Collectors.toMap(
                         Modul::getId,
                         m -> m,
@@ -112,6 +110,35 @@ public class BelegungsregelService {
                 .values()
                 .stream()
                 .toList();
+        }
+
+        // Wertet bereits geladene Fortschritte und Voraussetzungen aus.
+        private List<Voraussetzung> ermittleVoraussetzungen(
+                Benutzerkonto user,
+                Modul modul,
+                List<Fortschritt> fortschritte,
+                List<ModulVoraussetzung> voraussetzungen,
+                List<ModulLpVoraussetzung> lpVoraussetzungen)
+        {
+
+                // Bestandene Module der eigenen Studienordnung ermitteln.
+                List<Modul> bestandeneModule = ermittleBestandeneModule(user, fortschritte);
+
+                return werteVoraussetzungenAus(
+                        modul,
+                        bestandeneModule,
+                        voraussetzungen,
+                        lpVoraussetzungen
+                );
+        }
+
+        // Gemeinsame Auswertung der NV-, EV- und LP-Regeln.
+        private List<Voraussetzung> werteVoraussetzungenAus(
+                Modul modul,
+                List<Modul> bestandeneModule,
+                List<ModulVoraussetzung> voraussetzungen,
+                List<ModulLpVoraussetzung> lpVoraussetzungen
+        ){
 
         List<Voraussetzung> ergebnis = new ArrayList<>();
 
@@ -159,35 +186,47 @@ public class BelegungsregelService {
             Benutzerkonto user,
             List<Modul> module,
             List<Fortschritt> fortschritte) {
+                List<Modul> bestandeneModule = ermittleBestandeneModule(user, fortschritte);
+                return ermittleVoraussetzungenGebundelt(
+                        user,
+                        module,
+                        modul -> bestandeneModule
+                );
+        }
 
-        Long studienordnungId = user.getStudienordnung().getId();
+        // Lädt und verarbeitet die Regeln einer Studienordnung gemeinsam.
+        private Map<Long, List<Voraussetzung>> ermittleVoraussetzungenGebundelt(
+                Benutzerkonto user,
+                List<Modul> module,
+                Function<Modul, List<Modul>> bestandeneModuleFuerModul)
+        {
+                Long studienordnungId =
+                user.getStudienordnung().getId();
 
-        // NV- und EV-Voraussetzungen nach Modul-ID gruppieren.
-        Map<Long, List<ModulVoraussetzung>> voraussetzungenNachModul =
+                // NV und EV nach Modul-ID gruppieren.
+                Map<Long, List<ModulVoraussetzung>> voraussetzungenNachModul =
                 voraussetzungRepository
-                        .findAllByStudienordnungId(studienordnungId)
-                        .stream()
-                        .collect(Collectors.groupingBy(
-                                v -> v.getModul().getId()
-                        ));
+                .findAllByStudienordnungId(studienordnungId)
+                .stream()
+                .collect(Collectors.groupingBy(
+                        v -> v.getModul().getId()
+                ));
 
-        // LP-Voraussetzungen nach Modul-ID gruppieren.
-        Map<Long, List<ModulLpVoraussetzung>> lpNachModul =
+                // LP-Regeln nach Modul-ID gruppieren.
+                Map<Long, List<ModulLpVoraussetzung>> lpNachModul =
                 lpRepository
-                        .findAllByStudienordnungId(studienordnungId)
-                        .stream()
-                        .collect(Collectors.groupingBy(
-                                v -> v.getModul().getId()
-                        ));
+                .findAllByStudienordnungId(studienordnungId)
+                .stream()
+                .collect(Collectors.groupingBy(
+                        v -> v.getModul().getId()
+                ));
 
-        // Bereits geladene Daten für alle Module wiederverwenden.
-        return module.stream()
+                return module.stream()
                 .collect(Collectors.toMap(
                         Modul::getId,
-                        modul -> ermittleVoraussetzungen(
-                                user,
+                        modul -> werteVoraussetzungenAus(
                                 modul,
-                                fortschritte,
+                                bestandeneModuleFuerModul.apply(modul),
                                 voraussetzungenNachModul.getOrDefault(
                                         modul.getId(), List.of()
                                 ),
@@ -196,7 +235,23 @@ public class BelegungsregelService {
                                 )
                         )
                 ));
-    }
+        }
+
+        // Bewertet Voraussetzungen anhand tatsächlicher und geplanter Leistungen.
+        @Transactional(readOnly = true)
+        public Map<Long, List<Voraussetzung>> ermittlePlanungsVoraussetzungen(
+                Benutzerkonto user,
+                List<Modul> module,
+                Map<Long, List<Modul>> bestandeneModuleNachModul) {
+
+                return ermittleVoraussetzungenGebundelt(
+                        user,
+                        module,
+                        modul -> bestandeneModuleNachModul.get(
+                                modul.getId()
+                        )
+                );
+        }
 
     // Prüft die in der Datenbank gespeicherten LP-Voraussetzungen.
     private void pruefeLeistungspunkte(

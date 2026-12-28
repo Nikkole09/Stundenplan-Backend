@@ -1,0 +1,252 @@
+package htw.projekt.stundenplan.backend.service;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+import org.springframework.stereotype.Service;
+
+import htw.projekt.stundenplan.backend.dto.dashboard.DashboardModule.Voraussetzung;
+import htw.projekt.stundenplan.backend.dto.semesterplan.SemesterplanSaveRequest;
+import htw.projekt.stundenplan.backend.dto.semesterplan.SemesterplanVoraussetzungshinweis;
+import htw.projekt.stundenplan.backend.entity.Benutzerkonto;
+import htw.projekt.stundenplan.backend.entity.Modul;
+import htw.projekt.stundenplan.backend.repository.FortschrittRepository;
+import htw.projekt.stundenplan.backend.repository.ModulRepository;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class SemesterplanVoraussetzungsService {
+    private final ModulRepository modulRepository;
+    private final FortschrittRepository fortschrittRepository;
+    private final BelegungsregelService belegungsregelService;
+
+    public SemesterplanVoraussetzungsService(ModulRepository modulRepository,
+        FortschrittRepository fortschrittRepository, BelegungsregelService belegungsregelService
+    ){
+        this.modulRepository = modulRepository;
+        this.fortschrittRepository = fortschrittRepository;
+        this.belegungsregelService = belegungsregelService;
+    }
+
+    // Bereitet die übermittelten Semester und Modulzuordnungen auf.
+    private Map<Integer, List<Modul>> ladeGeplanteModule(
+        Benutzerkonto user,
+        SemesterplanSaveRequest request
+    ){
+        if(user.getStudienordnung() == null){
+            throw new IllegalArgumentException(
+                "Der Studentin ist keine Studienordnung zugeordnet."
+            );
+        }
+
+
+        if(request == null || request.semester() == null){
+            throw new IllegalArgumentException(
+                "Es wurde kein Semesterplan übermittelt."
+            );
+        }
+
+        // Lädt ausschließlich Module der eigenen Studienordnung.
+        Map<Long, Modul> moduleNachId = modulRepository
+        .findByStudienordnungId(
+            user.getStudienordnung().getId()
+        )
+        .stream()
+        .collect(Collectors.toMap(
+            Modul::getId, Function.identity()
+        ));
+
+        // Sortiert persönliche Semester nach ihrer Semesterzahl.
+        Map<Integer, List<Modul>> plan = new TreeMap<>();
+
+        Set<Long> eingeplanteModulIds = new HashSet<>();
+
+        for(var semester : request.semester()){
+            if(semester == null || semester.semesterNr() == null || semester.semesterNr() < 1) {
+                throw new IllegalArgumentException(
+                    "Ungültige Semesterzahl."
+                );
+            }
+
+            if(plan.containsKey(semester.semesterNr())){
+                throw new IllegalArgumentException(
+                    "Ein Semester wurde mehrfach angegeben."
+                );
+            }
+
+            if (semester.modulIds() == null) {
+                throw new IllegalArgumentException(
+                    "Die Modulliste darf nicht fehlen."
+                );
+            }
+
+            List<Modul> semesterModule = new ArrayList<>();
+
+            for (Long modulId : semester.modulIds()) {
+                if(modulId == null || modulId <1){
+                    throw new IllegalArgumentException("Ungültige Modul-ID.");
+                }
+
+                Modul modul = moduleNachId.get(modulId);
+
+                if(modul == null){
+                    throw new IllegalArgumentException(
+                        "Das Modul gehört nicht zur eigenen Studienordnung "
+                        + "oder wurde nicht gefunden."
+                    );
+                }
+
+                if(!eingeplanteModulIds.add(modulId)){
+                    throw new IllegalArgumentException(
+                        "Ein Modul wurde mehrfach eingeplant."
+                    );
+                }
+
+                semesterModule.add(modul);
+            }
+
+            plan.put(semester.semesterNr(), semesterModule);
+        }
+        return plan;
+    }
+
+    // Prüft Voraussetzungen anhand tatsächlicher und früher geplanter Module.
+    @Transactional(readOnly = true)
+    public Map<Long, List<Voraussetzung>> ermittlePlanungsvoraussetzungen(
+        Benutzerkonto user, SemesterplanSaveRequest request
+    ){
+        Map<Integer, List<Modul>> plan = ladeGeplanteModule(user, request);
+
+        // Tatsächlich bestandene Module ermitteln.
+        List<Modul> bestandeneModule = belegungsregelService.ermittleBestandeneModule(
+            user,
+            fortschrittRepository.findAllForUser(user.getId())
+        );
+
+        Map<Long, Modul> voraussichtlichBestanden = new LinkedHashMap<>();
+
+        for (Modul modul : bestandeneModule) {
+
+            voraussichtlichBestanden.put(
+                modul.getId(),
+                modul
+            );
+        }
+
+        Set<Long> tatsaechlichBestandeneIds = new HashSet<>(voraussichtlichBestanden.keySet());
+
+        List<Modul> zuPruefendeModule = new ArrayList<>();
+
+        Map<Long, List<Modul>> bestandeneModuleNachModul = new HashMap<>();
+
+        // Semester chronologisch überprüfen.
+        for (List<Modul> semesterModule : plan.values()) {
+
+            for (Modul modul : semesterModule) {
+
+                // Tatsächlich bestandene Module nicht erneut prüfen.
+                if (tatsaechlichBestandeneIds.contains(modul.getId())) {
+                    continue;
+                }
+
+                zuPruefendeModule.add(modul);
+
+                bestandeneModuleNachModul.put(
+                    modul.getId(),
+                    List.copyOf(voraussichtlichBestanden.values())
+                );
+            }
+
+            // Erst nach Prüfung des gesamten Semesters werden dessen
+            // Module für spätere Semester als bestanden berücksichtigt.
+            for (Modul modul : semesterModule) {
+
+                voraussichtlichBestanden.putIfAbsent(
+                    modul.getId(),
+                    modul
+                );
+            }
+        }
+
+        return belegungsregelService.ermittlePlanungsVoraussetzungen(
+            user,
+            zuPruefendeModule,
+            bestandeneModuleNachModul
+        );
+
+    }
+
+    // Erstellt einen verständlichen Hinweis zur fehlenden Voraussetzung.
+    private SemesterplanVoraussetzungshinweis erstelleHinweis(Long modulId, Integer semesterNr, Voraussetzung voraussetzung){
+        String typ = voraussetzung.typ();
+        String begruendung;
+
+        Integer fehlendeLp = null;
+
+        // Fehlende LP-Voraussetzung
+        if (voraussetzung.erforderlicheLp() != null) {
+            typ = "LP";
+
+            fehlendeLp = voraussetzung.erforderlicheLp() - voraussetzung.erreichteLp();
+
+            begruendung = "Es werden mindestens " + voraussetzung.erforderlicheLp()
+            + " LP benötigt. Voraussichtlich stehen " + voraussetzung.erreichteLp()
+            + " LP zur Verfügung. Es fehlen noch " + fehlendeLp + " LP.";
+        } else if ("NV".equals(typ)){
+            begruendung =
+            "Die notwendige Voraussetzung "
+            + voraussetzung.beschreibung()
+            + " ist voraussichtlich nicht erfüllt.";
+        } else {
+            begruendung =
+            "Die empfohlene Voraussetzung "
+            + voraussetzung.beschreibung()
+            + " ist voraussichtlich nicht erfüllt.";
+        }
+        return new SemesterplanVoraussetzungshinweis(
+            modulId,
+            semesterNr,
+            typ,
+            begruendung,
+            voraussetzung.erforderlicheLp(),
+            voraussetzung.erreichteLp(),
+            fehlendeLp
+        );
+    }
+
+    // Liefert ausschließlich fehlende Voraussetzungen mit Begründung.
+    @Transactional(readOnly = true)
+    public List<SemesterplanVoraussetzungshinweis> ermittleHinweise( Benutzerkonto user, SemesterplanSaveRequest request) {
+        Map<Long, List<Voraussetzung>> voraussetzungenNachModul = ermittlePlanungsvoraussetzungen(user, request);
+
+        List<SemesterplanVoraussetzungshinweis> hinweise = new ArrayList<>();
+
+        for (var semester : request.semester().stream()
+        .sorted(Comparator.comparing(SemesterplanSaveRequest.SemesterEintrag::semesterNr))
+        .toList()
+        ){
+            for (Long modulId : semester.modulIds()) {
+                List<Voraussetzung> voraussetzungen
+                = voraussetzungenNachModul.getOrDefault(modulId,List.of());
+
+                for (Voraussetzung v : voraussetzungen) {
+                    if (!v.erfuellt()) {
+                        hinweise.add(
+                            erstelleHinweis(modulId, semester.semesterNr(), v)
+                        );
+                    }
+                }
+            }
+        }
+        return hinweise;
+    }
+}
