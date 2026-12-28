@@ -13,9 +13,12 @@ import org.junit.jupiter.api.Test;
 import htw.projekt.stundenplan.backend.dto.semesterplan.SemesterplanSaveRequest;
 import htw.projekt.stundenplan.backend.dto.semesterplan.SemesterplanVoraussetzungshinweis;
 import htw.projekt.stundenplan.backend.entity.Benutzerkonto;
+import htw.projekt.stundenplan.backend.entity.Fortschritt;
 import htw.projekt.stundenplan.backend.entity.Modul;
+import htw.projekt.stundenplan.backend.entity.ModulLpVoraussetzung;
 import htw.projekt.stundenplan.backend.entity.ModulVoraussetzung;
 import htw.projekt.stundenplan.backend.entity.Studienordnung;
+import htw.projekt.stundenplan.backend.enums.FortschrittStatus;
 import htw.projekt.stundenplan.backend.enums.VoraussetzungTyp;
 import htw.projekt.stundenplan.backend.repository.FortschrittRepository;
 import htw.projekt.stundenplan.backend.repository.ModulLpVoraussetzungRepository;
@@ -208,5 +211,57 @@ public class SemesterplanVoraussetzungsServiceTest {
                 semester(2, 20L)
             )
         ).isEmpty());
+    }
+
+    @Test
+    void geplanteUndBestandeneLpWerdenOhneDoppelzaehlungBeruecksichtigt() {
+
+        Modul bestanden = erstelleModul(10L, "B11", 2, 5);
+        Modul frueher = erstelleModul(20L, "B21", 3, 6);
+        Modul hoeheresSemester = erstelleModul(30L, "B41", 4, 9);
+        Modul wpKatalog = erstelleModul(40L, "WP1", 1, 5);
+        Modul ziel = erstelleModul(50L, "B42", 4, 8);
+        Modul gleichesSemester = erstelleModul(60L, "B31", 3, 10);
+
+        when(modulRepository.findByStudienordnungId(1L))
+        .thenReturn(List.of(
+            bestanden,
+            frueher,
+            hoeheresSemester,
+            wpKatalog,
+            ziel,
+            gleichesSemester
+        ));
+
+        Fortschritt fortschritt = new Fortschritt(benutzerin, bestanden);
+
+        fortschritt.setStatus(FortschrittStatus.BESTANDEN);
+
+        when(fortschrittRepository.findAllForUser(1L)).thenReturn(List.of(fortschritt));
+
+        ModulLpVoraussetzung gesamtLpRegel = new ModulLpVoraussetzung(ziel, 20, null);
+
+        ModulLpVoraussetzung semesterLpRegel = new ModulLpVoraussetzung(ziel, 15, 3);
+
+        when(lpRepository.findAllByStudienordnungId(1L))
+        .thenReturn(List.of(gesamtLpRegel, semesterLpRegel));
+
+        List<SemesterplanVoraussetzungshinweis> hinweise = service.ermittleHinweise(
+            benutzerin,
+            plan(
+                semester(1, 10L, 20L, 30L, 40L),
+                semester(2, 60L, 50L)
+            )
+        );
+
+        assertEquals(1, hinweise.size());
+
+        SemesterplanVoraussetzungshinweis hinweis = hinweise.getFirst();
+
+        assertEquals("LP", hinweis.typ());
+        assertEquals(50L, hinweis.modulId());
+        assertEquals(15, hinweis.erforderlicheLp());
+        assertEquals(11, hinweis.erreichteLp());
+        assertEquals(4, hinweis.fehlendeLp());
     }
 }
