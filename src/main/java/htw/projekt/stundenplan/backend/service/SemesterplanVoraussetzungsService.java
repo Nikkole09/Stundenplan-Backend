@@ -92,6 +92,12 @@ public class SemesterplanVoraussetzungsService {
                     );
                 }
 
+                if(!eingeplanteModulIds.add(modulId)){
+                    throw new IllegalArgumentException(
+                        "Ein Modul wurde mehrfach eingeplant."
+                    );
+                }
+
                 semesterModule.add(modul);
             }
 
