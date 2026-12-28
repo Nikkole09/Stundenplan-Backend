@@ -1,6 +1,7 @@
 package htw.projekt.stundenplan.backend.service;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -220,5 +221,32 @@ public class SemesterplanVoraussetzungsService {
             voraussetzung.erreichteLp(),
             fehlendeLp
         );
+    }
+
+    // Liefert ausschließlich fehlende Voraussetzungen mit Begründung.
+    @Transactional(readOnly = true)
+    public List<SemesterplanVoraussetzungshinweis> ermittleHinweise( Benutzerkonto user, SemesterplanSaveRequest request) {
+        Map<Long, List<Voraussetzung>> voraussetzungenNachModul = ermittlePlanungsvoraussetzungen(user, request);
+
+        List<SemesterplanVoraussetzungshinweis> hinweise = new ArrayList<>();
+
+        for (var semester : request.semester().stream()
+        .sorted(Comparator.comparing(SemesterplanSaveRequest.SemesterEintrag::semesterNr))
+        .toList()
+        ){
+            for (Long modulId : semester.modulIds()) {
+                List<Voraussetzung> voraussetzungen
+                = voraussetzungenNachModul.getOrDefault(modulId,List.of());
+
+                for (Voraussetzung v : voraussetzungen) {
+                    if (!v.erfuellt()) {
+                        hinweise.add(
+                            erstelleHinweis(modulId, semester.semesterNr(), v)
+                        );
+                    }
+                }
+            }
+        }
+        return hinweise;
     }
 }
