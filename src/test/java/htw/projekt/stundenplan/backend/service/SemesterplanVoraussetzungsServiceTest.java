@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -263,5 +264,42 @@ public class SemesterplanVoraussetzungsServiceTest {
         assertEquals(15, hinweis.erforderlicheLp());
         assertEquals(11, hinweis.erreichteLp());
         assertEquals(4, hinweis.fehlendeLp());
+    }
+
+    @Test
+    void tatsaechlichBestandeneModuleErfuellenVoraussetzungenAuchOhnePlanung() {
+        Modul nv = erstelleModul(10L, "B11", 1, 6);
+        Modul ziel = erstelleModul(20L, "B21", 2, 6);
+
+        when(modulRepository.findByStudienordnungId(1L))
+        .thenReturn(List.of(nv, ziel));
+
+        Fortschritt fortschritt = new Fortschritt(benutzerin, nv);
+
+        fortschritt.setStatus(FortschrittStatus.BESTANDEN);
+        fortschritt.setNote(new BigDecimal("1.7"));
+
+        when(fortschrittRepository.findAllForUser(1L))
+        .thenReturn(List.of(fortschritt));
+
+        ModulVoraussetzung regel = new ModulVoraussetzung(ziel, nv, VoraussetzungTyp.NV);
+
+        when(voraussetzungRepository.findAllByStudienordnungId(1L))
+        .thenReturn(List.of(regel));
+
+        assertTrue(service.ermittleHinweise(
+            benutzerin,
+            plan(semester(2, 20L))
+        ).isEmpty());
+
+        assertEquals(
+            FortschrittStatus.BESTANDEN,
+            fortschritt.getStatus()
+        );
+
+        assertEquals(
+            new BigDecimal("1.7"),
+            fortschritt.getNote()
+        );
     }
 }
