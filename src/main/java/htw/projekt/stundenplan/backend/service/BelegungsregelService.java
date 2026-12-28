@@ -237,6 +237,22 @@ public class BelegungsregelService {
                 ));
         }
 
+        // Bewertet Voraussetzungen anhand tatsächlicher und geplanter Leistungen.
+        @Transactional(readOnly = true)
+        public Map<Long, List<Voraussetzung>> ermittlePlanungsVoraussetzungen(
+                Benutzerkonto user,
+                List<Modul> module,
+                Map<Long, List<Modul>> bestandeneModuleNachModul) {
+
+                return ermittleVoraussetzungenGebundelt(
+                        user,
+                        module,
+                        modul -> bestandeneModuleNachModul.get(
+                                modul.getId()
+                        )
+                );
+        }
+
     // Prüft die in der Datenbank gespeicherten LP-Voraussetzungen.
     private void pruefeLeistungspunkte(
             Modul modul,
