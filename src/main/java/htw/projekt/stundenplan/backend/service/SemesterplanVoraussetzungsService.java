@@ -1,7 +1,9 @@
 package htw.projekt.stundenplan.backend.service;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -11,17 +13,26 @@ import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 
+import htw.projekt.stundenplan.backend.dto.dashboard.DashboardModule.Voraussetzung;
 import htw.projekt.stundenplan.backend.dto.semesterplan.SemesterplanSaveRequest;
 import htw.projekt.stundenplan.backend.entity.Benutzerkonto;
 import htw.projekt.stundenplan.backend.entity.Modul;
+import htw.projekt.stundenplan.backend.repository.FortschrittRepository;
 import htw.projekt.stundenplan.backend.repository.ModulRepository;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class SemesterplanVoraussetzungsService {
     private final ModulRepository modulRepository;
+    private final FortschrittRepository fortschrittRepository;
+    private final BelegungsregelService belegungsregelService;
 
-    public SemesterplanVoraussetzungsService(ModulRepository modulRepository){
+    public SemesterplanVoraussetzungsService(ModulRepository modulRepository,
+        FortschrittRepository fortschrittRepository, BelegungsregelService belegungsregelService
+    ){
         this.modulRepository = modulRepository;
+        this.fortschrittRepository = fortschrittRepository;
+        this.belegungsregelService = belegungsregelService;
     }
 
     // Bereitet die übermittelten Semester und Modulzuordnungen auf.
@@ -104,5 +115,71 @@ public class SemesterplanVoraussetzungsService {
             plan.put(semester.semesterNr(), semesterModule);
         }
         return plan;
+    }
+
+    // Prüft Voraussetzungen anhand tatsächlicher und früher geplanter Module.
+    @Transactional(readOnly = true)
+    public Map<Long, List<Voraussetzung>> ermittlePlanungsvoraussetzungen(
+        Benutzerkonto user, SemesterplanSaveRequest request
+    ){
+        Map<Integer, List<Modul>> plan = ladeGeplanteModule(user, request);
+
+        // Tatsächlich bestandene Module ermitteln.
+        List<Modul> bestandeneModule = belegungsregelService.ermittleBestandeneModule(
+            user,
+            fortschrittRepository.findAllForUser(user.getId())
+        );
+
+        Map<Long, Modul> voraussichtlichBestanden = new LinkedHashMap<>();
+
+        for (Modul modul : bestandeneModule) {
+
+            voraussichtlichBestanden.put(
+                modul.getId(),
+                modul
+            );
+        }
+
+        Set<Long> tatsaechlichBestandeneIds = new HashSet<>(voraussichtlichBestanden.keySet());
+
+        List<Modul> zuPruefendeModule = new ArrayList<>();
+
+        Map<Long, List<Modul>> bestandeneModuleNachModul = new HashMap<>();
+
+        // Semester chronologisch überprüfen.
+        for (List<Modul> semesterModule : plan.values()) {
+
+            for (Modul modul : semesterModule) {
+
+                // Tatsächlich bestandene Module nicht erneut prüfen.
+                if (tatsaechlichBestandeneIds.contains(modul.getId())) {
+                    continue;
+                }
+
+                zuPruefendeModule.add(modul);
+
+                bestandeneModuleNachModul.put(
+                    modul.getId(),
+                    List.copyOf(voraussichtlichBestanden.values())
+                );
+            }
+
+            // Erst nach Prüfung des gesamten Semesters werden dessen
+            // Module für spätere Semester als bestanden berücksichtigt.
+            for (Modul modul : semesterModule) {
+
+                voraussichtlichBestanden.putIfAbsent(
+                    modul.getId(),
+                    modul
+                );
+            }
+        }
+
+        return belegungsregelService.ermittlePlanungsVoraussetzungen(
+            user,
+            zuPruefendeModule,
+            bestandeneModuleNachModul
+        );
+
     }
 }
