@@ -79,7 +79,18 @@ public class SemesterplanVoraussetzungsService {
             List<Modul> semesterModule = new ArrayList<>();
 
             for (Long modulId : semester.modulIds()) {
+                if(modulId == null || modulId <1){
+                    throw new IllegalArgumentException("Ungültige Modul-ID.");
+                }
+
                 Modul modul = moduleNachId.get(modulId);
+
+                if(modul == null){
+                    throw new IllegalArgumentException(
+                        "Das Modul gehört nicht zur eigenen Studienordnung "
+                        + "oder wurde nicht gefunden."
+                    );
+                }
 
                 semesterModule.add(modul);
             }
