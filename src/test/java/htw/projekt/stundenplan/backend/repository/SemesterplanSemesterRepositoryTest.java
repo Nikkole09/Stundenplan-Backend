@@ -185,4 +185,56 @@ class SemesterplanSemesterRepositoryTest {
             )
         );
     }
+
+    @Test
+    void ModuleWerdenNachGespeicherterPositionGeladen() {
+
+        Benutzerkonto benutzerin = erstelleTestBenutzerin();
+
+        List<Modul> module = modulRepository
+        .findByStudienordnungId(
+            benutzerin.getStudienordnung().getId()
+        );
+
+        Modul erstesModul = module.get(0);
+        Modul zweitesModul = module.get(1);
+        Modul altesModul = module.get(2);
+
+        eintragRepository.save(
+            new SemesterplanEintrag(
+                benutzerin, erstesModul, 1, 1
+            )
+        );
+
+        eintragRepository.save(
+            new SemesterplanEintrag(
+                benutzerin, zweitesModul, 1, 0
+            )
+        );
+
+        // Simuliert einen älteren Eintrag ohne Position.
+        eintragRepository.save(
+            new SemesterplanEintrag(
+                benutzerin, altesModul, 1
+            )
+        );
+
+        entityManager.flush();
+        entityManager.clear();
+
+        List<Long> modulIds = eintragRepository
+        .findAllForUser(benutzerin.getId())
+        .stream()
+        .map(eintrag -> eintrag.getModul().getId())
+        .toList();
+
+        assertEquals(
+            List.of(
+                zweitesModul.getId(),
+                erstesModul.getId(),
+                altesModul.getId()
+            ),
+            modulIds
+        );
+    }
 }

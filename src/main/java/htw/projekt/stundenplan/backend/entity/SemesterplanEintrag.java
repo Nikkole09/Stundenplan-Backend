@@ -30,14 +30,24 @@ public class SemesterplanEintrag {
     @Column(name = "semester_nr", nullable = false)
     private Integer semesterNr; // Semester-Nummer
 
+    // Position des Moduls innerhalb des persönlichen Semesters.
+    @Column(name = "modul_position")
+    private Integer position;
+
     // Leerer Konstruktor für JPA
     public SemesterplanEintrag() {
     }
 
     public SemesterplanEintrag(Benutzerkonto benutzer, Modul modul, Integer semesterNr) {
+        this(benutzer, modul, semesterNr, null);
+    }
+
+
+    public SemesterplanEintrag(Benutzerkonto benutzer, Modul modul, Integer semesterNr, Integer position) {
         this.benutzer = benutzer;
         this.modul = modul;
         this.semesterNr = semesterNr;
+        this.position = position;
         this.id = new SemesterplanId(benutzer.getId(), modul.getId()); // Setzt den zusammengesetzten Schlüssel
     }
 
@@ -60,6 +70,14 @@ public class SemesterplanEintrag {
 
     public void setSemesterNr(Integer semesterNr) {
         this.semesterNr = semesterNr;
+    }
+
+    public Integer getPosition() {
+        return position;
+    }
+
+    public void setPosition(Integer position) {
+        this.position = position;
     }
 
 }

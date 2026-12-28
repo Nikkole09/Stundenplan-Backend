@@ -23,6 +23,8 @@ import java.util.Optional;
 import java.math.BigDecimal;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.*;
 
 class SemesterplanServiceTest {
@@ -488,4 +490,346 @@ void doppelteModuleInVerschiedenenSemesternWerdenAbgelehnt() {
     verify(semesterplanRepository, never()).save(any());
     verify(semesterplanRepository, never()).delete(any());
 }
+        @Test
+        void neueModuleWerdenMitIhrerPositionGespeichert() {
+
+                Studienordnung ordnung = erstelleStudienordnung(1L);
+                Benutzerkonto benutzerin = erstelleBenutzerin(ordnung);
+
+                Modul erstesModul = erstelleModul(10L, ordnung);
+                Modul zweitesModul = erstelleModul(20L, ordnung);
+
+                when(modulRepository.findById(10L))
+                .thenReturn(Optional.of(erstesModul));
+
+                when(modulRepository.findById(20L))
+                .thenReturn(Optional.of(zweitesModul));
+
+                when(semesterplanRepository.findAllForUser(1L))
+                .thenReturn(List.of());
+
+                when(semesterRepository
+                .findByBenutzer_IdOrderBySemesterNrAsc(1L))
+                .thenReturn(List.of());
+
+                when(fortschrittRepository.findAllForUser(1L))
+                .thenReturn(List.of());
+
+                SemesterplanSaveRequest request = new SemesterplanSaveRequest(
+                        List.of(
+                                new SemesterplanSaveRequest.SemesterEintrag(
+                                        1, List.of(20L, 10L)
+                                )
+                        )
+                );
+
+                semesterplanService.speichereSemesterplan(
+                        benutzerin, request
+                );
+
+                verify(semesterplanRepository).save(argThat(
+                        eintrag -> eintrag.getModul().getId().equals(20L)
+                        && Integer.valueOf(0).equals(eintrag.getPosition())
+                ));
+
+                verify(semesterplanRepository).save(argThat(
+                        eintrag -> eintrag.getModul().getId().equals(10L)
+                        && Integer.valueOf(1).equals(eintrag.getPosition())
+                ));
+        }
+
+        @Test
+        void ModulreihenfolgeInnerhalbEinesSemestersAendern() {
+
+                Studienordnung ordnung = erstelleStudienordnung(1L);
+                Benutzerkonto benutzerin = erstelleBenutzerin(ordnung);
+
+                Modul erstesModul = erstelleModul(10L, ordnung);
+                Modul zweitesModul = erstelleModul(20L, ordnung);
+
+                SemesterplanEintrag ersterEintrag =
+                new SemesterplanEintrag(
+                        benutzerin, erstesModul, 1, 0
+                );
+
+                SemesterplanEintrag zweiterEintrag =
+                new SemesterplanEintrag(
+                        benutzerin, zweitesModul, 1, 1
+                );
+
+                when(semesterplanRepository.findAllForUser(1L))
+                .thenReturn(List.of(ersterEintrag, zweiterEintrag));
+
+                when(semesterRepository
+                .findByBenutzer_IdOrderBySemesterNrAsc(1L))
+                .thenReturn(List.of(
+                        new SemesterplanSemester(benutzerin, 1)
+                ));
+
+                SemesterplanSaveRequest request =
+                new SemesterplanSaveRequest(
+                        List.of(
+                                new SemesterplanSaveRequest.SemesterEintrag(
+                                        1, List.of(20L, 10L)
+                                )
+                        )
+                );
+
+                semesterplanService.speichereSemesterplan(
+                        benutzerin, request
+                );
+
+                assertEquals(1, ersterEintrag.getPosition());
+                assertEquals(0, zweiterEintrag.getPosition());
+
+                assertEquals(1, ersterEintrag.getSemesterNr());
+                assertEquals(1, zweiterEintrag.getSemesterNr());
+
+                verify(semesterplanRepository).save(ersterEintrag);
+                verify(semesterplanRepository).save(zweiterEintrag);
+        }
+
+        @Test
+        void ModulKannInAnderesSemesterVerschobenWerden() {
+                Studienordnung ordnung = erstelleStudienordnung(1L);
+                Benutzerkonto benutzerin = erstelleBenutzerin(ordnung);
+
+                Modul modul = erstelleModul(10L, ordnung);
+                Modul weiteresModul = erstelleModul(20L, ordnung);
+
+                SemesterplanEintrag eintrag =
+                new SemesterplanEintrag(
+                        benutzerin, modul, 3, 0
+                );
+
+                SemesterplanEintrag weitererEintrag =
+                new SemesterplanEintrag(
+                        benutzerin, weiteresModul, 4, 0
+                );
+
+                when(semesterplanRepository.findAllForUser(1L))
+                .thenReturn(List.of(eintrag, weitererEintrag));
+
+                when(semesterRepository
+                .findByBenutzer_IdOrderBySemesterNrAsc(1L))
+                .thenReturn(List.of(
+                        new SemesterplanSemester(benutzerin, 3),
+                        new SemesterplanSemester(benutzerin, 4)
+                ));
+
+                SemesterplanSaveRequest request =
+                new SemesterplanSaveRequest(
+                        List.of(
+                                new SemesterplanSaveRequest.SemesterEintrag(
+                                        3, List.of()
+                                ),
+                                new SemesterplanSaveRequest.SemesterEintrag(
+                                        4, List.of(20L, 10L)
+                                )
+                        )
+                );
+
+                semesterplanService.speichereSemesterplan(
+                        benutzerin, request
+                );
+
+                assertEquals(4, eintrag.getSemesterNr());
+                assertEquals(1, eintrag.getPosition());
+
+                verify(semesterplanRepository).save(eintrag);
+                verify(semesterplanRepository, never()).delete(any());
+                verify(semesterRepository, never()).delete(any());
+        }
+
+        @Test
+        void EntferntesModulWirdAusSemesterplanGeloescht() {
+
+                Studienordnung ordnung = erstelleStudienordnung(1L);
+                Benutzerkonto benutzerin = erstelleBenutzerin(ordnung);
+
+                Modul modul = erstelleModul(10L, ordnung);
+
+                SemesterplanEintrag eintrag =
+                new SemesterplanEintrag(
+                        benutzerin, modul, 1, 0
+                );
+
+                SemesterplanSemester semester =
+                new SemesterplanSemester(benutzerin, 1);
+
+                when(semesterplanRepository.findAllForUser(1L))
+                .thenReturn(List.of(eintrag));
+
+                when(semesterRepository
+                .findByBenutzer_IdOrderBySemesterNrAsc(1L))
+                .thenReturn(List.of(semester));
+
+                SemesterplanSaveRequest request =
+                new SemesterplanSaveRequest(
+                        List.of(
+                                new SemesterplanSaveRequest.SemesterEintrag(
+                                        1, List.of()
+                                )
+                        )
+                );
+
+                semesterplanService.speichereSemesterplan(
+                        benutzerin, request
+                );
+
+                verify(semesterplanRepository).delete(eintrag);
+
+                verify(semesterRepository, never()).delete(any());
+        }
+
+        @Test
+        void EntferntesSemesterWirdMitSeinenModulzuordnungenGeloescht() {
+
+                Studienordnung ordnung = erstelleStudienordnung(1L);
+                Benutzerkonto benutzerin = erstelleBenutzerin(ordnung);
+
+                Modul modul = erstelleModul(10L, ordnung);
+
+                SemesterplanSemester erstesSemester =
+                new SemesterplanSemester(benutzerin, 1);
+
+                SemesterplanSemester zweitesSemester =
+                new SemesterplanSemester(benutzerin, 2);
+
+                SemesterplanEintrag eintrag =
+                new SemesterplanEintrag(
+                        benutzerin, modul, 2, 0
+                );
+
+                when(semesterplanRepository.findAllForUser(1L))
+                .thenReturn(List.of(eintrag));
+
+                when(semesterRepository
+                .findByBenutzer_IdOrderBySemesterNrAsc(1L))
+                .thenReturn(List.of(
+                        erstesSemester, zweitesSemester
+                ));
+
+                SemesterplanSaveRequest request =
+                new SemesterplanSaveRequest(
+                        List.of(
+                                new SemesterplanSaveRequest.SemesterEintrag(
+                                        1, List.of()
+                                )
+                        )
+                );
+
+                semesterplanService.speichereSemesterplan(
+                        benutzerin, request
+                );
+
+                verify(semesterplanRepository).delete(eintrag);
+                verify(semesterRepository).delete(zweitesSemester);
+
+                verify(semesterRepository, never())
+                .delete(erstesSemester);
+        }
+
+        @Test
+        void DoppelteModuleInnerhalbEinesSemestersWerdenAbgelehnt() {
+
+                Studienordnung ordnung = erstelleStudienordnung(1L);
+                Benutzerkonto benutzerin = erstelleBenutzerin(ordnung);
+
+                Modul modul = erstelleModul(10L, ordnung);
+
+                SemesterplanEintrag eintrag =
+                new SemesterplanEintrag(
+                        benutzerin, modul, 1, 0
+                );
+
+                when(semesterplanRepository.findAllForUser(1L))
+                .thenReturn(List.of(eintrag));
+
+                SemesterplanSaveRequest request =
+                new SemesterplanSaveRequest(
+                        List.of(
+                                new SemesterplanSaveRequest.SemesterEintrag(
+                                        1, List.of(10L, 10L)
+                                )
+                        )
+                );
+
+                assertThrows(
+                        IllegalArgumentException.class,
+                        () -> semesterplanService.speichereSemesterplan(
+                                benutzerin, request
+                        )
+                );
+
+                verify(semesterplanRepository, never()).save(any());
+                verify(semesterplanRepository, never()).delete(any());
+                verify(semesterRepository, never()).save(any());
+                verify(semesterRepository, never()).delete(any());
+        }
+
+        @Test
+        void PlanbearbeitungVeraendertKeineStudienleistungen() {
+
+                Studienordnung ordnung = erstelleStudienordnung(1L);
+                Benutzerkonto benutzerin = erstelleBenutzerin(ordnung);
+
+                Modul bestandenesModul = erstelleModul(10L, ordnung);
+                Modul neuesModul = erstelleModul(20L, ordnung);
+
+                Fortschritt fortschritt =
+                new Fortschritt(benutzerin, bestandenesModul);
+
+                fortschritt.setStatus(FortschrittStatus.BESTANDEN);
+                fortschritt.setNote(new BigDecimal("1.7"));
+
+                SemesterplanEintrag eintrag =
+                new SemesterplanEintrag(
+                        benutzerin, bestandenesModul, 1, 0
+                );
+
+                when(semesterplanRepository.findAllForUser(1L))
+                .thenReturn(List.of(eintrag));
+
+                when(semesterRepository
+                .findByBenutzer_IdOrderBySemesterNrAsc(1L))
+                .thenReturn(List.of(
+                        new SemesterplanSemester(benutzerin, 1)
+                ));
+
+                when(modulRepository.findById(20L))
+                .thenReturn(Optional.of(neuesModul));
+
+                when(fortschrittRepository.findAllForUser(1L))
+                .thenReturn(List.of(fortschritt));
+
+                SemesterplanSaveRequest request =
+                new SemesterplanSaveRequest(
+                        List.of(
+                                new SemesterplanSaveRequest.SemesterEintrag(
+                                        1, List.of(20L)
+                                )
+                        )
+                );
+
+                semesterplanService.speichereSemesterplan(
+                        benutzerin, request
+                );
+
+                assertEquals(
+                        FortschrittStatus.BESTANDEN,
+                        fortschritt.getStatus()
+                );
+
+                assertEquals(
+                        new BigDecimal("1.7"),
+                        fortschritt.getNote()
+                );
+
+                verify(semesterplanRepository).delete(eintrag);
+
+                verify(fortschrittRepository).findAllForUser(1L);
+
+                verifyNoMoreInteractions(fortschrittRepository);
+        }
 }
