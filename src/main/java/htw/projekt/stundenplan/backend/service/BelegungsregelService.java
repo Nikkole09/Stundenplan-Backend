@@ -111,16 +111,33 @@ public class BelegungsregelService {
                 .toList();
         }
 
-    // Wertet bereits geladene Fortschritte und Voraussetzungen aus.
-    private List<Voraussetzung> ermittleVoraussetzungen(
-            Benutzerkonto user,
-            Modul modul,
-            List<Fortschritt> fortschritte,
-            List<ModulVoraussetzung> voraussetzungen,
-            List<ModulLpVoraussetzung> lpVoraussetzungen) {
+        // Wertet bereits geladene Fortschritte und Voraussetzungen aus.
+        private List<Voraussetzung> ermittleVoraussetzungen(
+                Benutzerkonto user,
+                Modul modul,
+                List<Fortschritt> fortschritte,
+                List<ModulVoraussetzung> voraussetzungen,
+                List<ModulLpVoraussetzung> lpVoraussetzungen)
+        {
 
-        // Bestandene Module der eigenen Studienordnung ermitteln.
-        List<Modul> bestandeneModule = ermittleBestandeneModule(user, fortschritte);
+                // Bestandene Module der eigenen Studienordnung ermitteln.
+                List<Modul> bestandeneModule = ermittleBestandeneModule(user, fortschritte);
+
+                return werteVoraussetzungenAus(
+                        modul,
+                        bestandeneModule,
+                        voraussetzungen,
+                        lpVoraussetzungen
+                );
+        }
+
+        // Gemeinsame Auswertung der NV-, EV- und LP-Regeln.
+        private List<Voraussetzung> werteVoraussetzungenAus(
+                Modul modul,
+                List<Modul> bestandeneModule,
+                List<ModulVoraussetzung> voraussetzungen,
+                List<ModulLpVoraussetzung> lpVoraussetzungen
+        ){
 
         List<Voraussetzung> ergebnis = new ArrayList<>();
 
