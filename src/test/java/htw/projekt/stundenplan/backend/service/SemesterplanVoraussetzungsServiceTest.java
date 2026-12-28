@@ -356,4 +356,23 @@ public class SemesterplanVoraussetzungsServiceTest {
         verify(fortschrittRepository, never()).save(any());
         verify(fortschrittRepository, never()).delete(any());
     }
+
+    @Test
+    void doppelteModuleWerdenBeiDerPlanungspruefungAbgelehnt() {
+
+        Modul modul = erstelleModul(10L, "B11", 1, 6);
+
+        when(modulRepository.findByStudienordnungId(1L)).thenReturn(List.of(modul));
+
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> service.ermittleHinweise(
+                benutzerin,
+                plan(
+                    semester(1, 10L),
+                    semester(2, 10L)
+                )
+            )
+        );
+    }
 }
