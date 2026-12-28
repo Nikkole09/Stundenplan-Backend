@@ -1,5 +1,6 @@
 package htw.projekt.stundenplan.backend.service;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -130,6 +131,44 @@ public class SemesterplanVoraussetzungsServiceTest {
         );
 
         assertTrue(hinweise.isEmpty());
+    }
+
+    @Test
+    void gleicheUndSpaetereSemesterErfuellenKeineVoraussetzungen() {
+
+        Modul nv = erstelleModul(10L, "B11", 1, 6);
+        Modul ev = erstelleModul(20L, "B12", 1, 5);
+        Modul ziel = erstelleModul(30L, "B21", 2, 6);
+
+        when(modulRepository.findByStudienordnungId(1L)).thenReturn(List.of(nv, ev, ziel));
+
+        ModulVoraussetzung nvRegel = new ModulVoraussetzung(
+        ziel, nv, VoraussetzungTyp.NV);
+
+        ModulVoraussetzung evRegel = new ModulVoraussetzung(
+        ziel, ev, VoraussetzungTyp.EV);
+
+        when(voraussetzungRepository.findAllByStudienordnungId(1L))
+        .thenReturn(List.of(nvRegel, evRegel));
+
+        List<SemesterplanVoraussetzungshinweis> hinweise = service.ermittleHinweise(
+            benutzerin,
+            plan(
+                semester(1, 10L, 30L),
+                semester(2, 20L)
+            )
+        );
+
+        assertEquals(2, hinweise.size());
+
+        assertEquals(List.of("NV", "EV"),
+            hinweise.stream()
+            .map(SemesterplanVoraussetzungshinweis::typ)
+            .toList()
+        );
+
+        assertEquals(30L, hinweise.getFirst().modulId());
+        assertEquals(1, hinweise.getFirst().semesterNr());
     }
 
 }
