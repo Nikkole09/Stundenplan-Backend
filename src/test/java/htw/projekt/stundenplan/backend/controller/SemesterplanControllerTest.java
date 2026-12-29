@@ -370,4 +370,32 @@ class SemesterplanControllerTest {
 
                 verifyNoInteractions(semesterplanPruefungsService);
         }
+
+        @Test
+        void ungueltigeSemesterzahlBeiPlanungspruefungWirdAbgelehnt()
+        throws Exception {
+                erstelleAnmeldung(Rolle.ROLE_STUDENT);
+
+                mockMvc.perform(
+                        post("/api/semesterplan/pruefen")
+                        .header(
+                                "Authorization",
+                                "Bearer test-token"
+                        )
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                "semester": [
+                                {
+                                        "semesterNr": 0,
+                                        "modulIds": []
+                                 }
+                                ]
+                                }
+                        """)
+                )
+                .andExpect(status().isBadRequest());
+
+                verifyNoInteractions(semesterplanPruefungsService);
+        }
 }
