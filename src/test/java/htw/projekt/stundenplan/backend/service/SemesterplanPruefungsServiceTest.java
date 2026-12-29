@@ -190,4 +190,40 @@ class SemesterplanPruefungsServiceTest {
             ergebnis.hinweise().getFirst().begruendung().contains("WiSe 2025/26")
         );
     }
+
+    @Test
+    void passendeAngebotssemesterErzeugenKeineKonflikte() {
+
+        Modul winter = erstelleModul(
+            10L, "B11", 1,
+            Angebotssemester.WINTERSEMESTER
+        );
+
+        Modul sommer = erstelleModul(
+            20L, "B21", 2,
+            Angebotssemester.SOMMERSEMESTER
+        );
+
+        when(modulRepository.findByStudienordnungId(1L))
+        .thenReturn(List.of(winter, sommer));
+
+        SemesterplanPruefungResponse ergebnis =
+        service.pruefeSemesterplan(benutzerin,
+            plan(
+                semester(1, 10L),
+                semester(2, 20L)
+            )
+        );
+
+        assertTrue(ergebnis.hinweise().isEmpty());
+
+        assertFalse(ergebnis.hatKonflikte());
+
+        assertEquals(0, ergebnis.anzahlKonflikte());
+
+        assertEquals(
+            "Keine Planungskonflikte vorhanden",
+            ergebnis.zusammenfassung()
+        );
+    }
 }
