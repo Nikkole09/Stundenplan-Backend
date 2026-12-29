@@ -226,4 +226,30 @@ class SemesterplanPruefungsServiceTest {
             ergebnis.zusammenfassung()
         );
     }
+
+    @Test
+    void ganzjaehrigAngeboteneModuleSindInBeidenSemesternMoeglich() {
+
+        Modul modul = erstelleModul(
+            10L, "B11", 1,
+            Angebotssemester.BEIDE
+        );
+
+        when(modulRepository.findByStudienordnungId(1L))
+        .thenReturn(List.of(modul));
+
+        assertFalse(
+            service.pruefeSemesterplan(
+                benutzerin,
+                plan(semester(1, 10L))
+            ).hatKonflikte()
+        );
+
+        assertFalse(
+            service.pruefeSemesterplan(
+                benutzerin,
+                plan(semester(2, 10L))
+            ).hatKonflikte()
+        );
+    }
 }
