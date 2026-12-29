@@ -9,7 +9,10 @@ import htw.projekt.stundenplan.backend.service.CurrentUserService;
 import htw.projekt.stundenplan.backend.service.SemesterplanPruefungsService;
 import htw.projekt.stundenplan.backend.service.SemesterplanService;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 
 import org.springframework.http.ResponseEntity;
@@ -30,6 +33,7 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/semesterplan")
 @SecurityRequirement(name = "bearerAuth")
+@Tag(name = "Semesterplan", description = "Endpunkte zur individuellen Semesterplanung")
 public class SemesterplanController {
 
     private final CurrentUserService currentUserService;
@@ -105,13 +109,31 @@ public class SemesterplanController {
     }
 
         // Überprüft den persönlichen Semesterplan ohne ihn zu speichern.
-
         @Operation(
-                summary = "Semesterplan überprüfen",
+                summary = "Semesterplan  auf Planungskonflikte prüfen",
                 description = "Überprüft den persönlichen Semesterplan auf "
                 + "fehlende Voraussetzungen und unpassende Angebotssemester, "
                 + "ohne die Planungsdaten zu speichern."
         )
+
+        @ApiResponses(value = {
+                @ApiResponse(
+                        responseCode = "200",
+                        description = "Semesterplan erfolgreich überprüft"
+                ),
+                @ApiResponse(
+                        responseCode = "400",
+                        description = "Ungültige Planungsdaten"
+                ),
+                @ApiResponse(
+                        responseCode = "401",
+                        description = "Nicht authentifiziert"
+                ),
+                @ApiResponse(
+                        responseCode = "403",
+                        description = "Keine Studierendenberechtigung"
+                )
+        })
 
         @PostMapping("/pruefen")
         public SemesterplanPruefungResponse pruefeSemesterplan(
