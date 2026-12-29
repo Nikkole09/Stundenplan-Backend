@@ -7,6 +7,8 @@ import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import htw.projekt.stundenplan.backend.dto.semesterplan.SemesterplanSaveRequest;
 import htw.projekt.stundenplan.backend.dto.semesterplan.SemesterplanPlanungshinweis;
@@ -334,5 +336,42 @@ class SemesterplanPruefungsServiceTest {
                 plan(semester(1, 10L))
             ).hatKonflikte()
         );
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "08/24, WP1, 4",
+        "08/24, B41, 4",
+        "08/24, B16, 1",
+        "08/24, B63, 6",
+        "17/14, B55, 5",
+        "17/14, B56, 5"
+    })
+    void flexibleModuleOhneAngebotErzeugenKeineFalschenKonflikte(
+        String stupo,
+        String nummer,
+        int fachsemester
+    ){
+
+        when(ordnung.getKennung()).thenReturn(stupo);
+
+        Modul modul = erstelleModul(
+            10L, nummer, fachsemester, null
+        );
+
+        when(modulRepository.findByStudienordnungId(1L))
+        .thenReturn(List.of(modul));
+
+        int anderesSemester = fachsemester + 1;
+
+        SemesterplanPruefungResponse ergebnis =
+        service.pruefeSemesterplan(
+            benutzerin,
+            plan(semester(anderesSemester, 10L))
+        );
+
+        assertTrue(ergebnis.hinweise().isEmpty());
+
+        assertFalse(ergebnis.hatKonflikte());
     }
 }
