@@ -1,9 +1,12 @@
 package htw.projekt.stundenplan.backend.service;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.*;
 
 import java.util.List;
+import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -18,8 +21,10 @@ import htw.projekt.stundenplan.backend.entity.Angebotssemester;
 import htw.projekt.stundenplan.backend.entity.Benutzerkonto;
 import htw.projekt.stundenplan.backend.entity.Fortschritt;
 import htw.projekt.stundenplan.backend.entity.Modul;
+import htw.projekt.stundenplan.backend.entity.ModulVoraussetzung;
 import htw.projekt.stundenplan.backend.entity.Studienordnung;
 import htw.projekt.stundenplan.backend.enums.FortschrittStatus;
+import htw.projekt.stundenplan.backend.enums.VoraussetzungTyp;
 import htw.projekt.stundenplan.backend.repository.ModulRepository;
 import htw.projekt.stundenplan.backend.repository.FortschrittRepository;
 import htw.projekt.stundenplan.backend.repository.ModulVoraussetzungRepository;
@@ -469,5 +474,85 @@ class SemesterplanPruefungsServiceTest {
             FortschrittStatus.BESTANDEN,
             fortschritt.getStatus()
         );
+    }
+
+    @Test
+    void semesterplanKannTrotzPlanungskonfliktenGespeichertWerden() {
+
+        Modul nv = erstelleModul(
+            10L, "B11", 1,
+            Angebotssemester.BEIDE
+        );
+
+        Modul ziel = erstelleModul(
+            20L, "B31", 3,
+            Angebotssemester.WINTERSEMESTER
+        );
+
+        when(modulRepository.findByStudienordnungId(1L))
+        .thenReturn(List.of(nv, ziel));
+
+        ModulVoraussetzung regel =
+        new ModulVoraussetzung(ziel, nv, VoraussetzungTyp.NV);
+
+        when(voraussetzungRepository.findAllByStudienordnungId(1L))
+        .thenReturn(List.of(regel));
+
+        SemesterplanSaveRequest request =
+        plan(semester(2, 20L));
+
+        // Der Plan enthält eine fehlende NV und ein falsches Angebot.
+        SemesterplanPruefungResponse ergebnis =
+        service.pruefeSemesterplan(benutzerin, request);
+
+        assertTrue(ergebnis.hatKonflikte());
+
+        assertEquals(2, ergebnis.anzahlKonflikte());
+
+        SemesterplanEintragRepository semesterplanRepository =
+        mock(SemesterplanEintragRepository.class);
+
+        SemesterplanSemesterRepository semesterRepository =
+        mock(SemesterplanSemesterRepository.class);
+
+        DashboardService dashboardService = mock(DashboardService.class);
+
+        SemesterplanService semesterplanService =
+        new SemesterplanService(
+            modulRepository,
+            fortschrittRepository,
+            semesterplanRepository,
+            dashboardService,
+            semesterRepository
+        );
+
+        when(modulRepository.findById(20L))
+        .thenReturn(Optional.of(ziel));
+
+        when(semesterplanRepository.findAllForUser(1L))
+        .thenReturn(List.of());
+
+        when(semesterRepository
+        .findByBenutzer_IdOrderBySemesterNrAsc(1L))
+        .thenReturn(List.of());
+
+        // Der Semesterplan darf trotzdem gespeichert werden.
+        assertDoesNotThrow(
+            () -> semesterplanService.speichereSemesterplan(
+                benutzerin,
+                request
+            )
+        );
+
+        verify(semesterplanRepository).save(
+            argThat(eintrag ->
+                eintrag.getModul().getId().equals(20L)
+                && eintrag.getSemesterNr().equals(2)
+            )
+        );
+
+        verify(fortschrittRepository, never()).save(any());
+
+        verify(fortschrittRepository, never()).delete(any());
     }
 }
