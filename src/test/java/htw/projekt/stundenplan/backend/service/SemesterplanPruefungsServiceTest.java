@@ -281,4 +281,31 @@ class SemesterplanPruefungsServiceTest {
             .begruendung().contains("Wintersemester")
         );
     }
+
+    @Test
+    void sommersemesterAngebotWirdAusGerademFachsemesterErmittelt() {
+
+        when(ordnung.getKennung())
+        .thenReturn("17/14");
+
+        Modul modul = erstelleModul(
+            10L, "B21", 2, null
+        );
+
+        when(modulRepository.findByStudienordnungId(1L))
+        .thenReturn(List.of(modul));
+
+        SemesterplanPruefungResponse ergebnis =
+        service.pruefeSemesterplan(
+            benutzerin,
+            plan(semester(3, 10L))
+        );
+
+        assertEquals(1, ergebnis.anzahlKonflikte());
+
+        assertTrue(
+            ergebnis.hinweise().getFirst()
+            .begruendung().contains("Sommersemester")
+        );
+    }
 }
