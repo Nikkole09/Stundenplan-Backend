@@ -348,4 +348,26 @@ class SemesterplanControllerTest {
 
                 verifyNoInteractions(semesterplanPruefungsService);
         }
+
+        @ParameterizedTest
+        @EnumSource(value = Rolle.class, names = {"ROLE_ADMIN", "ROLE_PROF"})
+        void andereRollenDuerfenSemesterplanNichtPruefen(Rolle rolle)
+        throws Exception {
+                erstelleAnmeldung(rolle);
+
+                mockMvc.perform(
+                        post("/api/semesterplan/pruefen")
+                        .header(
+                                "Authorization",
+                                "Bearer test-token"
+                        )
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"semester":[]}
+                        """)
+                )
+                .andExpect(status().isForbidden());
+
+                verifyNoInteractions(semesterplanPruefungsService);
+        }
 }
