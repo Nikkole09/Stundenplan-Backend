@@ -252,4 +252,33 @@ class SemesterplanPruefungsServiceTest {
             ).hatKonflikte()
         );
     }
+
+    @Test
+    void wintersemesterAngebotWirdAusUngerademFachsemesterErmittelt() {
+
+        Modul modul = erstelleModul(
+            10L, "B11", 1, null
+        );
+
+        when(modulRepository.findByStudienordnungId(1L))
+        .thenReturn(List.of(modul));
+
+        SemesterplanPruefungResponse ergebnis =
+        service.pruefeSemesterplan(
+            benutzerin,
+            plan(semester(2, 10L))
+        );
+
+        assertEquals(1, ergebnis.anzahlKonflikte());
+
+        assertEquals(
+            "ANGEBOTSSEMESTER",
+            ergebnis.hinweise().getFirst().typ()
+        );
+
+        assertTrue(
+            ergebnis.hinweise().getFirst()
+            .begruendung().contains("Wintersemester")
+        );
+    }
 }
