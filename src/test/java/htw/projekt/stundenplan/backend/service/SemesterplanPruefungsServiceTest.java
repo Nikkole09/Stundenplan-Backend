@@ -162,4 +162,32 @@ class SemesterplanPruefungsServiceTest {
             hinweis.begruendung().contains("SoSe 2025")
         );
     }
+
+    @Test
+    void sommersemesterModulImWintersemesterErzeugtHinweis() {
+
+        Modul modul = erstelleModul(
+            10L, "B21", 2,
+            Angebotssemester.SOMMERSEMESTER
+        );
+
+        when(modulRepository.findByStudienordnungId(1L))
+        .thenReturn(List.of(modul));
+
+        SemesterplanPruefungResponse ergebnis =
+        service.pruefeSemesterplan(
+            benutzerin,
+            plan(semester(3, 10L))
+        );
+
+        assertEquals(1, ergebnis.anzahlKonflikte());
+
+        assertTrue(
+            ergebnis.hinweise().getFirst().begruendung().contains("Sommersemester")
+        );
+
+        assertTrue(
+            ergebnis.hinweise().getFirst().begruendung().contains("WiSe 2025/26")
+        );
+    }
 }
