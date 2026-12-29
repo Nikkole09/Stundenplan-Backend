@@ -1,13 +1,19 @@
 package htw.projekt.stundenplan.backend.service;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
+import htw.projekt.stundenplan.backend.dto.dashboard.DashboardModule.Voraussetzung;
 import htw.projekt.stundenplan.backend.dto.semesterplan.SemesterplanPlanungshinweis;
+import htw.projekt.stundenplan.backend.dto.semesterplan.SemesterplanPruefungResponse;
+import htw.projekt.stundenplan.backend.dto.semesterplan.SemesterplanSaveRequest;
+import htw.projekt.stundenplan.backend.dto.semesterplan.SemesterplanVoraussetzungshinweis;
 import htw.projekt.stundenplan.backend.entity.Angebotssemester;
 import htw.projekt.stundenplan.backend.entity.Benutzerkonto;
 import htw.projekt.stundenplan.backend.entity.Modul;
@@ -138,5 +144,74 @@ public class SemesterplanPruefungsService {
             }
         }
         return hinweise;
+    }
+
+    // Führt die Voraussetzungs- und Angebotsprüfung zusammen.
+    @Transactional(readOnly = true)
+    public SemesterplanPruefungResponse pruefeSemesterplan(
+        Benutzerkonto user,
+        SemesterplanSaveRequest request
+    ){
+
+        Map<Integer, List<Modul>> plan = voraussetzungsService.ladeGeplanteModule(user, request);
+
+        Map<Long, List<Voraussetzung>> voraussetzungen = voraussetzungsService
+        .ermittlePlanungsvoraussetzungenAusPlan(user, plan);
+
+        List<SemesterplanVoraussetzungshinweis> voraussetzungshinweise =
+        voraussetzungsService.erstelleHinweiseAusPlan(plan, voraussetzungen);
+
+        List<SemesterplanPlanungshinweis> hinweise = new ArrayList<>();
+
+        // Übernimmt fehlende NV, EV und LP-Voraussetzungen aus T5.
+        for (SemesterplanVoraussetzungshinweis hinweis : voraussetzungshinweise) {
+            hinweise.add(
+                new SemesterplanPlanungshinweis(
+                    hinweis.modulId(),
+                    hinweis.semesterNr(),
+                    hinweis.typ(),
+                    hinweis.begruendung(),
+                    hinweis.erforderlicheLp(),
+                    hinweis.erreichteLp(),
+                    hinweis.fehlendeLp()
+                )
+            );
+        }
+
+        // Ergänzt Konflikte aufgrund unpassender Angebotssemester.
+        hinweise.addAll(
+            ermittleAngebotshinweise(
+                user,
+                plan,
+                voraussetzungen.keySet()
+            )
+        );
+
+        hinweise.sort(
+            Comparator.comparing(
+                SemesterplanPlanungshinweis::semesterNr
+            )
+        );
+
+        int anzahlKonflikte = hinweise.size();
+
+        boolean hatKonflikte = anzahlKonflikte > 0;
+
+        String zusammenfassung;
+
+        if (!hatKonflikte) {
+            zusammenfassung = "Keine Planungskonflikte vorhanden";
+        } else if (anzahlKonflikte == 1) {
+            zusammenfassung = "1 Planungskonflikt vorhanden";
+        } else {
+            zusammenfassung = anzahlKonflikte + " Planungskonflikte vorhanden";
+        }
+
+        return new SemesterplanPruefungResponse(
+            hinweise,
+            anzahlKonflikte,
+            hatKonflikte,
+            zusammenfassung
+        );
     }
 }
