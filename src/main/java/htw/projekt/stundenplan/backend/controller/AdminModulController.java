@@ -1,4 +1,3 @@
-
 package htw.projekt.stundenplan.backend.controller;
 
 import java.util.List;
@@ -137,6 +136,44 @@ public class AdminModulController {
         return ResponseEntity.ok(
                 adminModulService.updateModule(id, request)
         );
+    }
+
+    /**
+     * Löscht ein vorhandenes Modul anhand seiner ID,
+     * sofern keine bestehenden Abhängigkeiten vorliegen.
+     *
+     * @param id ID des zu löschenden Moduls
+     * @return HTTP-Status 204 bei erfolgreicher Löschung
+     */
+    @Operation(
+            summary = "Vorhandenes Modul sicher löschen",
+            description = "Löscht ein Modul, sofern keine "
+                    + "Studienleistungen, Studienplaneinträge, "
+                    + "Modulvoraussetzungen oder weiteren "
+                    + "blockierenden Verknüpfungen bestehen. "
+                    + "Nur Administratoren dürfen diesen Endpunkt aufrufen."
+    )
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "204",
+                    description = "Modul erfolgreich gelöscht"),
+            @ApiResponse(responseCode = "401",
+                    description = "Nicht authentifiziert"),
+            @ApiResponse(responseCode = "403",
+                    description = "Keine Administratorberechtigung"),
+            @ApiResponse(responseCode = "404",
+                    description = "Modul nicht gefunden"),
+            @ApiResponse(responseCode = "409",
+                    description = "Modul besitzt bestehende Abhängigkeiten")
+    })
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> deleteModule(
+            @PathVariable("id") Long id) {
+
+        // Modul nur löschen, wenn keine Abhängigkeiten bestehen.
+        adminModulService.deleteModule(id);
+
+        // Erfolgreiche Löschung ohne Antwortinhalt zurückgeben.
+        return ResponseEntity.noContent().build();
     }
 
     // ==================== Voraussetzungen abrufen ====================
@@ -311,35 +348,42 @@ public class AdminModulController {
                 lpVoraussetzungId
         );
     }
-    // Gibt konkrete Fehlermeldungen an das Frontend zurück.
-@ExceptionHandler(ResponseStatusException.class)
-public ResponseEntity<Map<String, String>> fehlerAntwort(
-        ResponseStatusException fehler) {
 
-    String meldung = fehler.getReason() != null
-            ? fehler.getReason()
-            : "Die Anfrage konnte nicht verarbeitet werden.";
+    // ==================== Fehlerbehandlung ====================
 
-    return ResponseEntity
-            .status(fehler.getStatusCode())
-            .body(Map.of("message", meldung));
-}
+    /**
+     * Gibt konkrete Fehlermeldungen an das Frontend zurück.
+     */
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<Map<String, String>> fehlerAntwort(
+            ResponseStatusException fehler) {
 
-// Gibt Fehlermeldungen bei ungültigen Eingabefeldern zurück.
-@ExceptionHandler(MethodArgumentNotValidException.class)
-public ResponseEntity<Map<String, String>> validierungsFehler(
-        MethodArgumentNotValidException fehler) {
+        String meldung = fehler.getReason() != null
+                ? fehler.getReason()
+                : "Die Anfrage konnte nicht verarbeitet werden.";
 
-    String meldung = fehler.getBindingResult()
-            .getFieldErrors()
-            .stream()
-            .map(f -> f.getDefaultMessage())
-            .filter(m -> m != null)
-            .findFirst()
-            .orElse("Ungültige Eingabe.");
+        return ResponseEntity
+                .status(fehler.getStatusCode())
+                .body(Map.of("message", meldung));
+    }
 
-    return ResponseEntity
-            .badRequest()
-            .body(Map.of("message", meldung));
-}
+    /**
+     * Gibt Fehlermeldungen bei ungültigen Eingabefeldern zurück.
+     */
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ResponseEntity<Map<String, String>> validierungsFehler(
+            MethodArgumentNotValidException fehler) {
+
+        String meldung = fehler.getBindingResult()
+                .getFieldErrors()
+                .stream()
+                .map(f -> f.getDefaultMessage())
+                .filter(m -> m != null)
+                .findFirst()
+                .orElse("Ungültige Eingabe.");
+
+        return ResponseEntity
+                .badRequest()
+                .body(Map.of("message", meldung));
+    }
 }
