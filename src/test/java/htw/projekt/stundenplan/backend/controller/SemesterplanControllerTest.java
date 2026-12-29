@@ -333,4 +333,19 @@ class SemesterplanControllerTest {
 
                 verifyNoInteractions(semesterplanService);
         }
+
+        @Test
+        void planungspruefungOhneAnmeldungWirdAbgelehnt()
+        throws Exception {
+                mockMvc.perform(
+                        post("/api/semesterplan/pruefen")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"semester":[]}
+                        """)
+                )
+                .andExpect(status().isUnauthorized());
+
+                verifyNoInteractions(semesterplanPruefungsService);
+        }
 }
