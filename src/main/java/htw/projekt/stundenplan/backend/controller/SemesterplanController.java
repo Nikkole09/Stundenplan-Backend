@@ -8,7 +8,7 @@ import htw.projekt.stundenplan.backend.entity.Benutzerkonto;
 import htw.projekt.stundenplan.backend.service.CurrentUserService;
 import htw.projekt.stundenplan.backend.service.SemesterplanPruefungsService;
 import htw.projekt.stundenplan.backend.service.SemesterplanService;
-
+import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
 
@@ -104,7 +104,15 @@ public class SemesterplanController {
                 ));
     }
 
-    // Überprüft den persönlichen Semesterplan ohne ihn zu speichern.
+        // Überprüft den persönlichen Semesterplan ohne ihn zu speichern.
+
+        @Operation(
+                summary = "Semesterplan überprüfen",
+                description = "Überprüft den persönlichen Semesterplan auf "
+                + "fehlende Voraussetzungen und unpassende Angebotssemester, "
+                + "ohne die Planungsdaten zu speichern."
+        )
+
         @PostMapping("/pruefen")
         public SemesterplanPruefungResponse pruefeSemesterplan(
                 Authentication authentication,
