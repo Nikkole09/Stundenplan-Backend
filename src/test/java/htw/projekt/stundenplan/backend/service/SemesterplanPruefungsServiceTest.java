@@ -374,4 +374,28 @@ class SemesterplanPruefungsServiceTest {
 
         assertFalse(ergebnis.hatKonflikte());
     }
+
+    @Test
+    void leererSemesterplanHatKeinePlanungskonflikte() {
+
+        when(modulRepository.findByStudienordnungId(1L))
+        .thenReturn(List.of());
+
+        SemesterplanPruefungResponse ergebnis =
+        service.pruefeSemesterplan(
+            benutzerin,
+            plan()
+        );
+
+        assertTrue(ergebnis.hinweise().isEmpty());
+
+        assertEquals(0, ergebnis.anzahlKonflikte());
+
+        assertFalse(ergebnis.hatKonflikte());
+
+        assertEquals(
+            "Keine Planungskonflikte vorhanden",
+            ergebnis.zusammenfassung()
+        );
+    }
 }
