@@ -1,11 +1,17 @@
 package htw.projekt.stundenplan.backend.service;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import org.springframework.stereotype.Service;
 
+import htw.projekt.stundenplan.backend.dto.semesterplan.SemesterplanPlanungshinweis;
 import htw.projekt.stundenplan.backend.entity.Angebotssemester;
+import htw.projekt.stundenplan.backend.entity.Benutzerkonto;
 import htw.projekt.stundenplan.backend.entity.Modul;
+import htw.projekt.stundenplan.backend.util.Semesterzeitraum;
 
 @Service
 public class SemesterplanPruefungsService {
@@ -63,4 +69,74 @@ public class SemesterplanPruefungsService {
         : Angebotssemester.WINTERSEMESTER;
     }
 
+    // Ermittelt Hinweise bei unpassenden Angebotssemestern.
+    private List<SemesterplanPlanungshinweis> ermittleAngebotshinweise(
+        Benutzerkonto user,
+        Map<Integer, List<Modul>> plan,
+        Set<Long> zuPruefendeModulIds
+    ){
+        List<SemesterplanPlanungshinweis> hinweise = new ArrayList<>();
+
+        for (var semester : plan.entrySet()) {
+            for (Modul modul : semester.getValue()) {
+
+                // Tatsächlich bestandene Module nicht erneut prüfen.
+                if (!zuPruefendeModulIds.contains(modul.getId())) {
+                    continue;
+                }
+
+                Angebotssemester angebot = ermittleAngebotssemester(modul);
+
+                // Keine bekannte Einschränkung des Angebots.
+                if (angebot == null || angebot == Angebotssemester.BEIDE) {
+                    continue;
+                }
+
+                String zeitraum = Semesterzeitraum.berechnen(
+                    user.getStudienjahrgang(),
+                    semester.getKey()
+                );
+
+                boolean passt = (angebot == Angebotssemester.WINTERSEMESTER && zeitraum.startsWith("WiSe"))
+                ||(angebot == Angebotssemester.SOMMERSEMESTER && zeitraum.startsWith("SoSe"));
+
+                if (!passt) {
+                    String angebotszeitraum =
+                    angebot == Angebotssemester.WINTERSEMESTER
+                    ? "Wintersemester": "Sommersemester";
+
+                    String begruendung;
+
+                    if (modul.getAngebotssemester() != null) {
+
+                        begruendung =
+                        "Das Modul wird regulär nur im "
+                        + angebotszeitraum
+                        + " angeboten, ist aber für "
+                        + zeitraum
+                        + " eingeplant.";
+                    }else {
+                        begruendung =
+                        "Das Modul ist laut regulärem Studienplan "
+                        + "dem " + angebotszeitraum
+                        + " zugeordnet, ist aber für "
+                        + zeitraum
+                        + " eingeplant.";
+                    }
+                    hinweise.add(
+                        new SemesterplanPlanungshinweis(
+                            modul.getId(),
+                            semester.getKey(),
+                            "ANGEBOTSSEMESTER",
+                            begruendung,
+                            null,
+                            null,
+                            null
+                        )
+                    );
+                }
+            }
+        }
+        return hinweise;
+    }
 }
