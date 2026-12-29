@@ -38,7 +38,7 @@ public class SemesterplanVoraussetzungsService {
     }
 
     // Bereitet die übermittelten Semester und Modulzuordnungen auf.
-    private Map<Integer, List<Modul>> ladeGeplanteModule(
+    Map<Integer, List<Modul>> ladeGeplanteModule(
         Benutzerkonto user,
         SemesterplanSaveRequest request
     ){
