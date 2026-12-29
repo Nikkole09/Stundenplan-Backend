@@ -1,0 +1,165 @@
+package htw.projekt.stundenplan.backend.service;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+import java.util.List;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import htw.projekt.stundenplan.backend.dto.semesterplan.SemesterplanSaveRequest;
+import htw.projekt.stundenplan.backend.dto.semesterplan.SemesterplanPlanungshinweis;
+import htw.projekt.stundenplan.backend.dto.semesterplan.SemesterplanPruefungResponse;
+
+import htw.projekt.stundenplan.backend.entity.Angebotssemester;
+import htw.projekt.stundenplan.backend.entity.Benutzerkonto;
+import htw.projekt.stundenplan.backend.entity.Modul;
+import htw.projekt.stundenplan.backend.entity.Studienordnung;
+import htw.projekt.stundenplan.backend.repository.ModulRepository;
+import htw.projekt.stundenplan.backend.repository.FortschrittRepository;
+import htw.projekt.stundenplan.backend.repository.ModulVoraussetzungRepository;
+import htw.projekt.stundenplan.backend.repository.ModulLpVoraussetzungRepository;
+import htw.projekt.stundenplan.backend.repository.SemesterplanEintragRepository;
+import htw.projekt.stundenplan.backend.repository.SemesterplanSemesterRepository;
+
+class SemesterplanPruefungsServiceTest {
+    private ModulRepository modulRepository;
+    private FortschrittRepository fortschrittRepository;
+    private ModulVoraussetzungRepository voraussetzungRepository;
+    private ModulLpVoraussetzungRepository lpRepository;
+
+    private SemesterplanPruefungsService service;
+
+    private Studienordnung ordnung;
+    private Benutzerkonto benutzerin;
+
+    @BeforeEach
+    void setUp() {
+
+        modulRepository = mock(ModulRepository.class);
+
+        fortschrittRepository = mock(FortschrittRepository.class);
+
+        voraussetzungRepository = mock(ModulVoraussetzungRepository.class);
+
+        lpRepository = mock(ModulLpVoraussetzungRepository.class);
+
+        BelegungsregelService belegungsregelService =
+        new BelegungsregelService(
+            voraussetzungRepository,
+            fortschrittRepository,
+            lpRepository
+        );
+
+        SemesterplanVoraussetzungsService voraussetzungsService =
+        new SemesterplanVoraussetzungsService(
+            modulRepository,
+            fortschrittRepository,
+            belegungsregelService
+        );
+
+        service = new SemesterplanPruefungsService(
+            voraussetzungsService
+        );
+
+        ordnung = mock(Studienordnung.class);
+
+        when(ordnung.getId()).thenReturn(1L);
+
+        when(ordnung.getKennung()).thenReturn("08/24");
+
+        benutzerin = mock(Benutzerkonto.class);
+
+        when(benutzerin.getId()).thenReturn(1L);
+
+        when(benutzerin.getStudienordnung()).thenReturn(ordnung);
+
+        when(benutzerin.getStudienjahrgang()).thenReturn("WiSe 2024/25");
+
+        when(fortschrittRepository.findAllForUser(1L)).thenReturn(List.of());
+
+        when(voraussetzungRepository.findAllByStudienordnungId(1L)).thenReturn(List.of());
+
+        when(lpRepository.findAllByStudienordnungId(1L)).thenReturn(List.of());
+    }
+
+    // Erstellt ein Testmodul.
+    private Modul erstelleModul(
+        Long id,
+        String nummer,
+        int fachsemester,
+        Angebotssemester angebot
+    ){
+
+        Modul modul = mock(Modul.class);
+
+        when(modul.getId()).thenReturn(id);
+        when(modul.getNummer()).thenReturn(nummer);
+        when(modul.getName()).thenReturn("Modul " + nummer);
+        when(modul.getEcts()).thenReturn(6);
+        when(modul.getSemester()).thenReturn(fachsemester);
+
+        when(modul.getStudienordnung()).thenReturn(ordnung);
+
+        when(modul.getAngebotssemester()).thenReturn(angebot);
+
+        return modul;
+    }
+
+    // Erstellt ein persönliches Semester.
+    private SemesterplanSaveRequest.SemesterEintrag semester(
+        int semesterNr, Long... modulIds
+    ){
+
+        return new SemesterplanSaveRequest.SemesterEintrag(
+            semesterNr,
+            List.of(modulIds)
+        );
+    }
+
+    // Erstellt einen zu prüfenden Semesterplan.
+    private SemesterplanSaveRequest plan(
+        SemesterplanSaveRequest.SemesterEintrag... semester
+    ){
+        return new SemesterplanSaveRequest(
+            List.of(semester)
+        );
+    }
+
+    @Test
+    void wintersemesterModulImSommersemesterErzeugtHinweis() {
+
+        Modul modul = erstelleModul(
+            10L, "B11", 1,
+            Angebotssemester.WINTERSEMESTER
+        );
+
+        when(modulRepository.findByStudienordnungId(1L))
+        .thenReturn(List.of(modul));
+
+        SemesterplanPruefungResponse ergebnis =
+        service.pruefeSemesterplan(
+            benutzerin,
+            plan(semester(2, 10L))
+        );
+
+        assertTrue(ergebnis.hatKonflikte());
+
+        assertEquals(1, ergebnis.anzahlKonflikte());
+
+        SemesterplanPlanungshinweis hinweis = ergebnis.hinweise().getFirst();
+
+        assertEquals(10L, hinweis.modulId());
+        assertEquals(2, hinweis.semesterNr());
+        assertEquals("ANGEBOTSSEMESTER", hinweis.typ());
+
+        assertTrue(
+            hinweis.begruendung().contains("Wintersemester")
+        );
+
+        assertTrue(
+            hinweis.begruendung().contains("SoSe 2025")
+        );
+    }
+}
