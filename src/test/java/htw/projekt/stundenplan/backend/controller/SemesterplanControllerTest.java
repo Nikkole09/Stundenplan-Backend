@@ -3,6 +3,8 @@ package htw.projekt.stundenplan.backend.controller;
 import htw.projekt.stundenplan.backend.config.SecurityConfig;
 import htw.projekt.stundenplan.backend.dto.dashboard.DashboardModule;
 import htw.projekt.stundenplan.backend.dto.dashboard.DashboardUser;
+import htw.projekt.stundenplan.backend.dto.semesterplan.SemesterplanPlanungshinweis;
+import htw.projekt.stundenplan.backend.dto.semesterplan.SemesterplanPruefungResponse;
 import htw.projekt.stundenplan.backend.dto.semesterplan.SemesterplanResponse;
 import htw.projekt.stundenplan.backend.dto.semesterplan.SemesterplanSaveRequest;
 import htw.projekt.stundenplan.backend.entity.Benutzerkonto;
@@ -264,4 +266,71 @@ class SemesterplanControllerTest {
                         "Das Modul gehört nicht zur eigenen Studienordnung."
                 ));
     }
+
+        @Test
+        void studentinKannSemesterplanAufKonfliktePruefen()
+        throws Exception {
+                Benutzerkonto konto = erstelleAnmeldung(Rolle.ROLE_STUDENT);
+
+                SemesterplanPlanungshinweis hinweis = new SemesterplanPlanungshinweis(
+                        10L,
+                        2,
+                        "ANGEBOTSSEMESTER",
+                        "Das Modul wird nur im Wintersemester angeboten.",
+                        null,
+                        null,
+                        null
+                );
+
+                SemesterplanPruefungResponse response =
+                new SemesterplanPruefungResponse(
+                        List.of(hinweis),
+                        1,
+                        true,
+                        "1 Planungskonflikt vorhanden"
+                );
+
+                SemesterplanSaveRequest request =
+                new SemesterplanSaveRequest(
+                        List.of(
+                                new SemesterplanSaveRequest.SemesterEintrag(
+                                        2, List.of(10L)
+                                )
+                        )
+                );
+
+                when(semesterplanPruefungsService.pruefeSemesterplan(konto, request))
+                .thenReturn(response);
+
+                mockMvc.perform(
+                        post("/api/semesterplan/pruefen")
+                        .header(
+                                "Authorization",
+                                "Bearer test-token"
+                        )
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                        {
+                                "semester": [
+                                {
+                                "semesterNr": 2,
+                                "modulIds": [10]
+                                }
+                                ]
+                                }
+                        """)
+                )
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.hatKonflikte").value(true))
+                .andExpect(jsonPath("$.anzahlKonflikte").value(1))
+                .andExpect(jsonPath("$.zusammenfassung").value("1 Planungskonflikt vorhanden"))
+                .andExpect(jsonPath("$.hinweise[0].modulId").value(10))
+                .andExpect(jsonPath("$.hinweise[0].semesterNr").value(2))
+                .andExpect(jsonPath("$.hinweise[0].typ").value("ANGEBOTSSEMESTER"));
+
+                verify(semesterplanPruefungsService)
+                .pruefeSemesterplan(konto, request);
+
+                verifyNoInteractions(semesterplanService);
+        }
 }
