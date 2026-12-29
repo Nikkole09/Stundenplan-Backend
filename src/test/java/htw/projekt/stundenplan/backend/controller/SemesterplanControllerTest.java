@@ -11,6 +11,7 @@ import htw.projekt.stundenplan.backend.repository.BenutzerkontoRepository;
 import htw.projekt.stundenplan.backend.security.JwtAuthenticationFilter;
 import htw.projekt.stundenplan.backend.security.JwtTokenProvider;
 import htw.projekt.stundenplan.backend.service.CurrentUserService;
+import htw.projekt.stundenplan.backend.service.SemesterplanPruefungsService;
 import htw.projekt.stundenplan.backend.service.SemesterplanService;
 
 import org.junit.jupiter.api.Test;
@@ -26,6 +27,8 @@ import org.springframework.http.MediaType;
 import java.util.List;
 import java.util.Optional;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -50,6 +53,9 @@ class SemesterplanControllerTest {
 
     @MockitoBean
     private BenutzerkontoRepository benutzerkontoRepository;
+
+        @MockitoBean
+        private SemesterplanPruefungsService semesterplanPruefungsService;
 
     // Simuliert ein angemeldetes Benutzerkonto mit einer bestimmten Rolle.
     private Benutzerkonto erstelleAnmeldung(Rolle rolle) {

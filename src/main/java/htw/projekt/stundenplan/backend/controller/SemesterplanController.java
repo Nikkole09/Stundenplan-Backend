@@ -1,10 +1,12 @@
 package htw.projekt.stundenplan.backend.controller;
 
 import htw.projekt.stundenplan.backend.dto.dashboard.DashboardModule;
+import htw.projekt.stundenplan.backend.dto.semesterplan.SemesterplanPruefungResponse;
 import htw.projekt.stundenplan.backend.dto.semesterplan.SemesterplanResponse;
 import htw.projekt.stundenplan.backend.dto.semesterplan.SemesterplanSaveRequest;
 import htw.projekt.stundenplan.backend.entity.Benutzerkonto;
 import htw.projekt.stundenplan.backend.service.CurrentUserService;
+import htw.projekt.stundenplan.backend.service.SemesterplanPruefungsService;
 import htw.projekt.stundenplan.backend.service.SemesterplanService;
 
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -13,6 +15,7 @@ import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -31,14 +34,18 @@ public class SemesterplanController {
 
     private final CurrentUserService currentUserService;
     private final SemesterplanService semesterplanService;
+    private final SemesterplanPruefungsService semesterplanPruefungsService;
 
     public SemesterplanController(
-            CurrentUserService currentUserService,
-            SemesterplanService semesterplanService) {
+                CurrentUserService currentUserService,
+                SemesterplanService semesterplanService,
+                SemesterplanPruefungsService semesterplanPruefungsService
+        ) {
 
         this.currentUserService = currentUserService;
         this.semesterplanService = semesterplanService;
-    }
+        this.semesterplanPruefungsService = semesterplanPruefungsService;
+        }
 
     // Lädt den persönlichen Semesterplan der angemeldeten Studentin.
     @GetMapping
@@ -96,4 +103,19 @@ public class SemesterplanController {
                         "Die übermittelten Planungsdaten sind ungültig."
                 ));
     }
+
+    // Überprüft den persönlichen Semesterplan ohne ihn zu speichern.
+        @PostMapping("/pruefen")
+        public SemesterplanPruefungResponse pruefeSemesterplan(
+                Authentication authentication,
+                @Valid @RequestBody SemesterplanSaveRequest request
+        ){
+
+                Benutzerkonto benutzerin = currentUserService.requireUser(authentication);
+
+                return semesterplanPruefungsService.pruefeSemesterplan(
+                        benutzerin,
+                        request
+                );
+        }
 }
