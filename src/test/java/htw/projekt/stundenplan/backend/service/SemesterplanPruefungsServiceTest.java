@@ -398,4 +398,40 @@ class SemesterplanPruefungsServiceTest {
             ergebnis.zusammenfassung()
         );
     }
+
+    @Test
+    void angebotskonflikteWerdenNachPlanAenderungenAktualisiert() {
+
+        Modul modul = erstelleModul(
+            10L, "B11", 1,
+            Angebotssemester.WINTERSEMESTER
+        );
+
+        when(modulRepository.findByStudienordnungId(1L))
+        .thenReturn(List.of(modul));
+
+        // Modul im passenden Semester hinzufügen.
+        assertFalse(
+            service.pruefeSemesterplan(
+                benutzerin,
+                plan(semester(1, 10L))
+            ).hatKonflikte()
+        );
+
+        // Modul in ein unpassendes Semester verschieben.
+        assertTrue(
+            service.pruefeSemesterplan(
+                benutzerin,
+                plan(semester(2, 10L))
+            ).hatKonflikte()
+        );
+
+        // Modul wieder entfernen.
+        assertFalse(
+            service.pruefeSemesterplan(
+                benutzerin,
+                plan(semester(2))
+            ).hatKonflikte()
+        );
+    }
 }
