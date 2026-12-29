@@ -16,8 +16,10 @@ import htw.projekt.stundenplan.backend.dto.semesterplan.SemesterplanPruefungResp
 
 import htw.projekt.stundenplan.backend.entity.Angebotssemester;
 import htw.projekt.stundenplan.backend.entity.Benutzerkonto;
+import htw.projekt.stundenplan.backend.entity.Fortschritt;
 import htw.projekt.stundenplan.backend.entity.Modul;
 import htw.projekt.stundenplan.backend.entity.Studienordnung;
+import htw.projekt.stundenplan.backend.enums.FortschrittStatus;
 import htw.projekt.stundenplan.backend.repository.ModulRepository;
 import htw.projekt.stundenplan.backend.repository.FortschrittRepository;
 import htw.projekt.stundenplan.backend.repository.ModulVoraussetzungRepository;
@@ -432,6 +434,40 @@ class SemesterplanPruefungsServiceTest {
                 benutzerin,
                 plan(semester(2))
             ).hatKonflikte()
+        );
+    }
+
+    @Test
+    void bestandeneModuleErzeugenKeineNeuenAngebotskonflikte() {
+
+        Modul modul = erstelleModul(
+            10L, "B11", 1,
+            Angebotssemester.WINTERSEMESTER
+        );
+
+        when(modulRepository.findByStudienordnungId(1L))
+        .thenReturn(List.of(modul));
+
+        Fortschritt fortschritt = new Fortschritt(benutzerin, modul);
+
+        fortschritt.setStatus(
+            FortschrittStatus.BESTANDEN
+        );
+
+        when(fortschrittRepository.findAllForUser(1L))
+        .thenReturn(List.of(fortschritt));
+
+        SemesterplanPruefungResponse ergebnis =
+        service.pruefeSemesterplan(
+            benutzerin,
+            plan(semester(2, 10L))
+        );
+
+        assertTrue(ergebnis.hinweise().isEmpty());
+
+        assertEquals(
+            FortschrittStatus.BESTANDEN,
+            fortschritt.getStatus()
         );
     }
 }
