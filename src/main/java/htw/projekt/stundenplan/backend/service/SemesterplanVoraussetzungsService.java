@@ -124,8 +124,14 @@ public class SemesterplanVoraussetzungsService {
     public Map<Long, List<Voraussetzung>> ermittlePlanungsvoraussetzungen(
         Benutzerkonto user, SemesterplanSaveRequest request
     ){
-        Map<Integer, List<Modul>> plan = ladeGeplanteModule(user, request);
+        return ermittlePlanungsvoraussetzungenAusPlan(user, ladeGeplanteModule(user, request));
+    }
 
+    // Prüft die Voraussetzungen eines bereits aufbereiteten Semesterplans.
+    Map<Long, List<Voraussetzung>> ermittlePlanungsvoraussetzungenAusPlan(
+        Benutzerkonto user,
+        Map<Integer, List<Modul>> plan
+    ){
         // Tatsächlich bestandene Module ermitteln.
         List<Modul> bestandeneModule = belegungsregelService.ermittleBestandeneModule(
             user,
