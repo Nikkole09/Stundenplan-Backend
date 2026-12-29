@@ -308,4 +308,31 @@ class SemesterplanPruefungsServiceTest {
             .begruendung().contains("Sommersemester")
         );
     }
+
+    @Test
+    void hinterlegtesAngebotssemesterHatVorrang() {
+
+        Modul modul = erstelleModul(
+            10L, "B11", 1,
+            Angebotssemester.SOMMERSEMESTER
+        );
+
+        when(modulRepository.findByStudienordnungId(1L))
+        .thenReturn(List.of(modul));
+
+        // Hinterlegtes Sommersemester ist maßgeblich.
+        assertFalse(
+            service.pruefeSemesterplan(
+                benutzerin,
+                plan(semester(2, 10L))
+            ).hatKonflikte()
+        );
+
+        assertTrue(
+            service.pruefeSemesterplan(
+                benutzerin,
+                plan(semester(1, 10L))
+            ).hatKonflikte()
+        );
+    }
 }
