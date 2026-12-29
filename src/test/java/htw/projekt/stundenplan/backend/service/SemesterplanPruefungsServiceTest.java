@@ -7,6 +7,7 @@ import static org.mockito.Mockito.*;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -21,6 +22,7 @@ import htw.projekt.stundenplan.backend.entity.Angebotssemester;
 import htw.projekt.stundenplan.backend.entity.Benutzerkonto;
 import htw.projekt.stundenplan.backend.entity.Fortschritt;
 import htw.projekt.stundenplan.backend.entity.Modul;
+import htw.projekt.stundenplan.backend.entity.ModulLpVoraussetzung;
 import htw.projekt.stundenplan.backend.entity.ModulVoraussetzung;
 import htw.projekt.stundenplan.backend.entity.Studienordnung;
 import htw.projekt.stundenplan.backend.enums.FortschrittStatus;
@@ -554,5 +556,73 @@ class SemesterplanPruefungsServiceTest {
         verify(fortschrittRepository, never()).save(any());
 
         verify(fortschrittRepository, never()).delete(any());
+    }
+
+    @Test
+    void allePlanungskonflikteWerdenZusammengefuehrt() {
+
+        Modul nv = erstelleModul(
+            10L, "B11", 1,
+            Angebotssemester.BEIDE
+        );
+
+        Modul ev = erstelleModul(
+            20L, "B12", 1,
+            Angebotssemester.BEIDE
+        );
+
+        Modul ziel = erstelleModul(
+            30L, "B31", 3,
+            Angebotssemester.WINTERSEMESTER
+        );
+
+        when(modulRepository.findByStudienordnungId(1L))
+        .thenReturn(List.of(nv, ev, ziel));
+
+        ModulVoraussetzung nvRegel = new ModulVoraussetzung(
+            ziel, nv, VoraussetzungTyp.NV
+        );
+
+        ModulVoraussetzung evRegel = new ModulVoraussetzung(
+            ziel, ev, VoraussetzungTyp.EV
+        );
+
+        when(voraussetzungRepository.findAllByStudienordnungId(1L))
+        .thenReturn(List.of(nvRegel, evRegel));
+
+        ModulLpVoraussetzung lpRegel =
+        new ModulLpVoraussetzung(ziel, 60, null);
+
+        when(lpRepository.findAllByStudienordnungId(1L))
+        .thenReturn(List.of(lpRegel));
+
+        SemesterplanPruefungResponse ergebnis =
+        service.pruefeSemesterplan(
+            benutzerin,
+            plan(semester(2, 30L))
+        );
+
+        assertTrue(ergebnis.hatKonflikte());
+
+        assertEquals(4, ergebnis.anzahlKonflikte());
+
+        assertEquals(
+            Set.of("NV", "EV", "LP", "ANGEBOTSSEMESTER"),
+            Set.copyOf(
+                ergebnis.hinweise().stream()
+                .map(SemesterplanPlanungshinweis::typ)
+                .toList()
+            )
+        );
+
+        assertEquals(
+            "4 Planungskonflikte vorhanden",
+            ergebnis.zusammenfassung()
+        );
+
+        assertTrue(
+            ergebnis.hinweise().stream()
+            .allMatch(h -> h.modulId().equals(30L))
+        );
     }
 }
