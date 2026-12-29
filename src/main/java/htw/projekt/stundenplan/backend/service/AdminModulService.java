@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -85,6 +86,36 @@ public class AdminModulService {
 
         return toResponse(modulRepository.save(modul));
     }
+/**
+ * Löscht ein Modul, sofern keine Abhängigkeiten bestehen.
+ */
+public void deleteModule(Long id) {
+
+    // Prüft, ob das Modul existiert.
+    Modul modul = findModul(id);
+
+    // Verhindert das Löschen eines verwendeten Moduls.
+    if (modulRepository.hatAbhaengigkeiten(id)) {
+        throw new ResponseStatusException(
+                HttpStatus.CONFLICT,
+                "Das Modul kann nicht gelöscht werden, "
+                + "da noch Abhängigkeiten bestehen."
+        );
+    }
+
+    try {
+        modulRepository.delete(modul);
+        modulRepository.flush();
+
+    } catch (DataIntegrityViolationException fehler) {
+        throw new ResponseStatusException(
+                HttpStatus.CONFLICT,
+                "Das Modul kann aufgrund bestehender "
+                + "Datenbankverknüpfungen nicht gelöscht werden.",
+                fehler
+        );
+    }
+}
 
     /**
      * Bearbeitet ein vorhandenes Modul.
