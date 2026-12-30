@@ -1,7 +1,6 @@
 package htw.projekt.stundenplan.backend.service;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -38,7 +37,7 @@ public class SemesterplanVoraussetzungsService {
     }
 
     // Bereitet die übermittelten Semester und Modulzuordnungen auf.
-    private Map<Integer, List<Modul>> ladeGeplanteModule(
+    Map<Integer, List<Modul>> ladeGeplanteModule(
         Benutzerkonto user,
         SemesterplanSaveRequest request
     ){
@@ -124,8 +123,14 @@ public class SemesterplanVoraussetzungsService {
     public Map<Long, List<Voraussetzung>> ermittlePlanungsvoraussetzungen(
         Benutzerkonto user, SemesterplanSaveRequest request
     ){
-        Map<Integer, List<Modul>> plan = ladeGeplanteModule(user, request);
+        return ermittlePlanungsvoraussetzungenAusPlan(user, ladeGeplanteModule(user, request));
+    }
 
+    // Prüft die Voraussetzungen eines bereits aufbereiteten Semesterplans.
+    Map<Long, List<Voraussetzung>> ermittlePlanungsvoraussetzungenAusPlan(
+        Benutzerkonto user,
+        Map<Integer, List<Modul>> plan
+    ){
         // Tatsächlich bestandene Module ermitteln.
         List<Modul> bestandeneModule = belegungsregelService.ermittleBestandeneModule(
             user,
@@ -226,22 +231,29 @@ public class SemesterplanVoraussetzungsService {
     // Liefert ausschließlich fehlende Voraussetzungen mit Begründung.
     @Transactional(readOnly = true)
     public List<SemesterplanVoraussetzungshinweis> ermittleHinweise( Benutzerkonto user, SemesterplanSaveRequest request) {
-        Map<Long, List<Voraussetzung>> voraussetzungenNachModul = ermittlePlanungsvoraussetzungen(user, request);
+        Map<Integer, List<Modul>> plan = ladeGeplanteModule(user, request);
+        Map<Long, List<Voraussetzung>> voraussetzungenNachModul =  ermittlePlanungsvoraussetzungenAusPlan(user, plan);
 
+        return erstelleHinweiseAusPlan(plan, voraussetzungenNachModul);
+    }
+
+    // Erstellt Hinweise aus den bereits überprüften Voraussetzungen.
+    List<SemesterplanVoraussetzungshinweis> erstelleHinweiseAusPlan(
+        Map<Integer, List<Modul>> plan,
+        Map<Long, List<Voraussetzung>> voraussetzungenNachModul
+    ){
         List<SemesterplanVoraussetzungshinweis> hinweise = new ArrayList<>();
 
-        for (var semester : request.semester().stream()
-        .sorted(Comparator.comparing(SemesterplanSaveRequest.SemesterEintrag::semesterNr))
-        .toList()
+        for (var semester : plan.entrySet()
         ){
-            for (Long modulId : semester.modulIds()) {
+            for (Modul modul : semester.getValue()) {
                 List<Voraussetzung> voraussetzungen
-                = voraussetzungenNachModul.getOrDefault(modulId,List.of());
+                = voraussetzungenNachModul.getOrDefault(modul.getId(), List.of());
 
                 for (Voraussetzung v : voraussetzungen) {
                     if (!v.erfuellt()) {
                         hinweise.add(
-                            erstelleHinweis(modulId, semester.semesterNr(), v)
+                            erstelleHinweis(modul.getId(), semester.getKey(), v)
                         );
                     }
                 }

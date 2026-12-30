@@ -3,6 +3,8 @@ package htw.projekt.stundenplan.backend.controller;
 import htw.projekt.stundenplan.backend.config.SecurityConfig;
 import htw.projekt.stundenplan.backend.dto.dashboard.DashboardModule;
 import htw.projekt.stundenplan.backend.dto.dashboard.DashboardUser;
+import htw.projekt.stundenplan.backend.dto.semesterplan.SemesterplanPlanungshinweis;
+import htw.projekt.stundenplan.backend.dto.semesterplan.SemesterplanPruefungResponse;
 import htw.projekt.stundenplan.backend.dto.semesterplan.SemesterplanResponse;
 import htw.projekt.stundenplan.backend.dto.semesterplan.SemesterplanSaveRequest;
 import htw.projekt.stundenplan.backend.entity.Benutzerkonto;
@@ -11,6 +13,7 @@ import htw.projekt.stundenplan.backend.repository.BenutzerkontoRepository;
 import htw.projekt.stundenplan.backend.security.JwtAuthenticationFilter;
 import htw.projekt.stundenplan.backend.security.JwtTokenProvider;
 import htw.projekt.stundenplan.backend.service.CurrentUserService;
+import htw.projekt.stundenplan.backend.service.SemesterplanPruefungsService;
 import htw.projekt.stundenplan.backend.service.SemesterplanService;
 
 import org.junit.jupiter.api.Test;
@@ -26,6 +29,8 @@ import org.springframework.http.MediaType;
 import java.util.List;
 import java.util.Optional;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -50,6 +55,9 @@ class SemesterplanControllerTest {
 
     @MockitoBean
     private BenutzerkontoRepository benutzerkontoRepository;
+
+        @MockitoBean
+        private SemesterplanPruefungsService semesterplanPruefungsService;
 
     // Simuliert ein angemeldetes Benutzerkonto mit einer bestimmten Rolle.
     private Benutzerkonto erstelleAnmeldung(Rolle rolle) {
@@ -258,4 +266,136 @@ class SemesterplanControllerTest {
                         "Das Modul gehört nicht zur eigenen Studienordnung."
                 ));
     }
+
+        @Test
+        void studentinKannSemesterplanAufKonfliktePruefen()
+        throws Exception {
+                Benutzerkonto konto = erstelleAnmeldung(Rolle.ROLE_STUDENT);
+
+                SemesterplanPlanungshinweis hinweis = new SemesterplanPlanungshinweis(
+                        10L,
+                        2,
+                        "ANGEBOTSSEMESTER",
+                        "Das Modul wird nur im Wintersemester angeboten.",
+                        null,
+                        null,
+                        null
+                );
+
+                SemesterplanPruefungResponse response =
+                new SemesterplanPruefungResponse(
+                        List.of(hinweis),
+                        1,
+                        true,
+                        "1 Planungskonflikt vorhanden"
+                );
+
+                SemesterplanSaveRequest request =
+                new SemesterplanSaveRequest(
+                        List.of(
+                                new SemesterplanSaveRequest.SemesterEintrag(
+                                        2, List.of(10L)
+                                )
+                        )
+                );
+
+                when(semesterplanPruefungsService.pruefeSemesterplan(konto, request))
+                .thenReturn(response);
+
+                mockMvc.perform(
+                        post("/api/semesterplan/pruefen")
+                        .header(
+                                "Authorization",
+                                "Bearer test-token"
+                        )
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                        {
+                                "semester": [
+                                {
+                                "semesterNr": 2,
+                                "modulIds": [10]
+                                }
+                                ]
+                                }
+                        """)
+                )
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.hatKonflikte").value(true))
+                .andExpect(jsonPath("$.anzahlKonflikte").value(1))
+                .andExpect(jsonPath("$.zusammenfassung").value("1 Planungskonflikt vorhanden"))
+                .andExpect(jsonPath("$.hinweise[0].modulId").value(10))
+                .andExpect(jsonPath("$.hinweise[0].semesterNr").value(2))
+                .andExpect(jsonPath("$.hinweise[0].typ").value("ANGEBOTSSEMESTER"));
+
+                verify(semesterplanPruefungsService)
+                .pruefeSemesterplan(konto, request);
+
+                verifyNoInteractions(semesterplanService);
+        }
+
+        @Test
+        void planungspruefungOhneAnmeldungWirdAbgelehnt()
+        throws Exception {
+                mockMvc.perform(
+                        post("/api/semesterplan/pruefen")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"semester":[]}
+                        """)
+                )
+                .andExpect(status().isUnauthorized());
+
+                verifyNoInteractions(semesterplanPruefungsService);
+        }
+
+        @ParameterizedTest
+        @EnumSource(value = Rolle.class, names = {"ROLE_ADMIN", "ROLE_PROF"})
+        void andereRollenDuerfenSemesterplanNichtPruefen(Rolle rolle)
+        throws Exception {
+                erstelleAnmeldung(rolle);
+
+                mockMvc.perform(
+                        post("/api/semesterplan/pruefen")
+                        .header(
+                                "Authorization",
+                                "Bearer test-token"
+                        )
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"semester":[]}
+                        """)
+                )
+                .andExpect(status().isForbidden());
+
+                verifyNoInteractions(semesterplanPruefungsService);
+        }
+
+        @Test
+        void ungueltigeSemesterzahlBeiPlanungspruefungWirdAbgelehnt()
+        throws Exception {
+                erstelleAnmeldung(Rolle.ROLE_STUDENT);
+
+                mockMvc.perform(
+                        post("/api/semesterplan/pruefen")
+                        .header(
+                                "Authorization",
+                                "Bearer test-token"
+                        )
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                "semester": [
+                                {
+                                        "semesterNr": 0,
+                                        "modulIds": []
+                                 }
+                                ]
+                                }
+                        """)
+                )
+                .andExpect(status().isBadRequest());
+
+                verifyNoInteractions(semesterplanPruefungsService);
+        }
 }
