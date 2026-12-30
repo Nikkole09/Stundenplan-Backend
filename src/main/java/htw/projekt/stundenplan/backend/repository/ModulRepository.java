@@ -86,5 +86,44 @@ boolean existsByStudienordnungIdAndNummerAndIdNot(
     Long id
 );
 
+/**
+ * Prüft, ob ein Modul noch durch andere Daten
+ * verwendet wird und deshalb nicht gelöscht werden darf.
+ */
+@Query("""
+    SELECT CASE WHEN COUNT(m) > 0 THEN true ELSE false END
+    FROM Modul m
+    WHERE m.id = :modulId
+    AND (
+        EXISTS (
+            SELECT f FROM Fortschritt f
+            WHERE f.modul.id = :modulId
+        )
+        OR EXISTS (
+            SELECT s FROM SemesterplanEintrag s
+            WHERE s.modul.id = :modulId
+        )
+        OR EXISTS (
+            SELECT v FROM ModulVoraussetzung v
+            WHERE v.modul.id = :modulId
+            OR v.vorausgesetztesModul.id = :modulId
+        )
+        OR EXISTS (
+            SELECT lp FROM ModulLpVoraussetzung lp
+            WHERE lp.modul.id = :modulId
+        )
+        OR EXISTS (
+            SELECT w FROM WahlpflichtAuswahl w
+            WHERE w.slotModul.id = :modulId
+            OR w.wahlModul.id = :modulId
+        )
+        OR EXISTS (
+            SELECT o FROM WahlpflichtOption o
+            WHERE o.slotModul.id = :modulId
+            OR o.wahlModul.id = :modulId
+        )
+    )
+    """)
+boolean hatAbhaengigkeiten(@Param("modulId") Long modulId);
 }
 
