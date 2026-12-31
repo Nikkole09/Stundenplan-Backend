@@ -139,4 +139,33 @@ public class PlanungsgrundlageService {
         }
         return plan;
     }
+
+    // Ermittelt alle noch nicht bestandenen und nicht eingeplanten Module.
+    private List<Modul> ermittleOffeneModule(List<Modul> studienordnungsmodule, List<Modul> bestandeneModule,
+        Map<Integer, List<Modul>> gespeicherterPlan
+    ){
+        Set<Long> beruecksichtigteModulIds = new HashSet<>();
+
+        // Bestandene Module von der Neuplanung ausschließen.
+        for (Modul modul : bestandeneModule) {
+            beruecksichtigteModulIds.add(modul.getId());
+        }
+
+        // Bereits eingeplante Module von der Neuplanung ausschließen.
+        for (List<Modul> semesterModule : gespeicherterPlan.values()) {
+            for (Modul modul : semesterModule) {
+                beruecksichtigteModulIds.add(modul.getId());
+            }
+        }
+
+        List<Modul> offeneModule = new ArrayList<>();
+
+        for (Modul modul : studienordnungsmodule) {
+            // add() liefert false, wenn die Modul-ID bereits existiert.
+            if (beruecksichtigteModulIds.add(modul.getId())) {
+                offeneModule.add(modul);
+            }
+        }
+        return offeneModule;
+    }
 }
