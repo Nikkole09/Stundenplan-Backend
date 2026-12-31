@@ -5,16 +5,20 @@ import java.util.List;
 import org.springframework.stereotype.Service;
 
 import htw.projekt.stundenplan.backend.entity.Benutzerkonto;
+import htw.projekt.stundenplan.backend.entity.Fortschritt;
 import htw.projekt.stundenplan.backend.entity.Modul;
+import htw.projekt.stundenplan.backend.repository.FortschrittRepository;
 import htw.projekt.stundenplan.backend.repository.ModulRepository;
 import htw.projekt.stundenplan.backend.util.Semesterzeitraum;
 
 @Service
 public class PlanungsgrundlageService {
     private final ModulRepository modulRepository;
+    private final FortschrittRepository fortschrittRepository;
 
-    public PlanungsgrundlageService(ModulRepository modulRepository){
+    public PlanungsgrundlageService(ModulRepository modulRepository, FortschrittRepository fortschrittRepository){
         this.modulRepository = modulRepository;
+        this.fortschrittRepository = fortschrittRepository;
     }
 
     // Prüft die persönlichen Angaben für die Semesterplanung.
@@ -41,5 +45,16 @@ public class PlanungsgrundlageService {
         .findByStudienordnungIdOrderBySemesterAscNummerAsc(
             benutzerin.getStudienordnung().getId()
         );
+    }
+
+    // Lädt die tatsächlichen Studienleistungen der eigenen StuPO.
+    private List<Fortschritt> ladeStudienleistungen(Benutzerkonto benutzerin){
+        Long studienordnungId = benutzerin.getStudienordnung().getId();
+
+        return fortschrittRepository.findAllForUser(benutzerin.getId())
+        .stream()
+        .filter(fortschritt -> studienordnungId.equals(
+            fortschritt.getModul().getStudienordnung().getId()
+        )).toList();
     }
 }
