@@ -161,6 +161,11 @@ public class PlanungsgrundlageService {
         List<Modul> offeneModule = new ArrayList<>();
 
         for (Modul modul : studienordnungsmodule) {
+            // Separate Wahlpflicht-Katalogeinträge nicht zusätzlich zu den regulären Wahlpflicht-Slots einplanen.
+            if (modul.getNummer().matches("(?i)WP\\d+")) {
+                continue;
+            }
+
             // add() liefert false, wenn die Modul-ID bereits existiert.
             if (beruecksichtigteModulIds.add(modul.getId())) {
                 offeneModule.add(modul);
