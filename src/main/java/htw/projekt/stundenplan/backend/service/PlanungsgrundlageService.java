@@ -1,14 +1,19 @@
 package htw.projekt.stundenplan.backend.service;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 
 import org.springframework.stereotype.Service;
 
 import htw.projekt.stundenplan.backend.entity.Benutzerkonto;
 import htw.projekt.stundenplan.backend.entity.Fortschritt;
 import htw.projekt.stundenplan.backend.entity.Modul;
+import htw.projekt.stundenplan.backend.entity.SemesterplanEintrag;
 import htw.projekt.stundenplan.backend.repository.FortschrittRepository;
 import htw.projekt.stundenplan.backend.repository.ModulRepository;
+import htw.projekt.stundenplan.backend.repository.SemesterplanEintragRepository;
 import htw.projekt.stundenplan.backend.util.Semesterzeitraum;
 
 @Service
@@ -16,13 +21,16 @@ public class PlanungsgrundlageService {
     private final ModulRepository modulRepository;
     private final FortschrittRepository fortschrittRepository;
     private final BelegungsregelService belegungsregelService;
+    private final SemesterplanEintragRepository semesterplanRepository;
 
     public PlanungsgrundlageService(ModulRepository modulRepository,
-        FortschrittRepository fortschrittRepository, BelegungsregelService belegungsregelService
+        FortschrittRepository fortschrittRepository, BelegungsregelService belegungsregelService,
+        SemesterplanEintragRepository semesterplanRepository
     ){
         this.modulRepository = modulRepository;
         this.fortschrittRepository = fortschrittRepository;
         this.belegungsregelService = belegungsregelService;
+        this.semesterplanRepository = semesterplanRepository;
     }
 
     // Prüft die persönlichen Angaben für die Semesterplanung.
@@ -68,5 +76,32 @@ public class PlanungsgrundlageService {
             benutzerin,
             studienleistungen
         );
+    }
+
+    // Lädt den gespeicherten Semesterplan mit allen Modulzuordnungen.
+    private Map<Integer, List<Modul>> ladeGespeichertenPlan(Benutzerkonto benutzerin) {
+        Long benutzerId = benutzerin.getId();
+
+        Map<Integer, List<Modul>> plan = new TreeMap<>();
+
+        // Lädt alle vorhandenen Semester einschließlich leerer Semester.
+        for (Integer semesterNr :
+            semesterplanRepository.findPlannedSemesterNumbers(benutzerId)
+        ){
+
+            plan.put(semesterNr, new ArrayList<>());
+        }
+
+        // Lädt die bereits gespeicherten Modulzuordnungen.
+        List<SemesterplanEintrag> eintraege = semesterplanRepository.findAllForUser(benutzerId);
+
+        for (SemesterplanEintrag eintrag : eintraege) {
+
+            plan.computeIfAbsent(
+                eintrag.getSemesterNr(),
+                semesterNr -> new ArrayList<>()
+            ).add(eintrag.getModul());
+        }
+        return plan;
     }
 }
