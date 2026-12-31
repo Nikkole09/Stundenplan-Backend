@@ -15,10 +15,14 @@ import htw.projekt.stundenplan.backend.util.Semesterzeitraum;
 public class PlanungsgrundlageService {
     private final ModulRepository modulRepository;
     private final FortschrittRepository fortschrittRepository;
+    private final BelegungsregelService belegungsregelService;
 
-    public PlanungsgrundlageService(ModulRepository modulRepository, FortschrittRepository fortschrittRepository){
+    public PlanungsgrundlageService(ModulRepository modulRepository,
+        FortschrittRepository fortschrittRepository, BelegungsregelService belegungsregelService
+    ){
         this.modulRepository = modulRepository;
         this.fortschrittRepository = fortschrittRepository;
+        this.belegungsregelService = belegungsregelService;
     }
 
     // Prüft die persönlichen Angaben für die Semesterplanung.
@@ -56,5 +60,13 @@ public class PlanungsgrundlageService {
         .filter(fortschritt -> studienordnungId.equals(
             fortschritt.getModul().getStudienordnung().getId()
         )).toList();
+    }
+
+    // Ermittelt tatsächlich bestandene Module ohne Doppelzählung.
+    private List<Modul> ermittleBestandeneModule(Benutzerkonto benutzerin, List<Fortschritt> studienleistungen) {
+        return belegungsregelService.ermittleBestandeneModule(
+            benutzerin,
+            studienleistungen
+        );
     }
 }
