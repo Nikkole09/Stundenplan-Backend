@@ -94,13 +94,6 @@ public class PlanungsgrundlageService {
             plan.put(semesterNr, new ArrayList<>());
         }
 
-        // Lädt die bereits gespeicherten Modulzuordnungen.
-        for (Integer semesterNr :
-            semesterplanRepository.findPlannedSemesterNumbers(benutzerId)
-        ){
-            plan.put(semesterNr, new ArrayList<>());
-        }
-
         // Ermittelt alle gültigen Modul-IDs der eigenen Studienordnung.
         Set<Long> gueltigeModulIds = new HashSet<>();
 
