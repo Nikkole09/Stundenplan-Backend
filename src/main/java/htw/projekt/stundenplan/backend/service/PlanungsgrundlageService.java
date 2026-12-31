@@ -1,8 +1,10 @@
 package htw.projekt.stundenplan.backend.service;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 
 import org.springframework.stereotype.Service;
@@ -79,7 +81,7 @@ public class PlanungsgrundlageService {
     }
 
     // Lädt den gespeicherten Semesterplan mit allen Modulzuordnungen.
-    private Map<Integer, List<Modul>> ladeGespeichertenPlan(Benutzerkonto benutzerin) {
+    private Map<Integer, List<Modul>> ladeGespeichertenPlan(Benutzerkonto benutzerin, List<Modul> studienordnungsmodule) {
         Long benutzerId = benutzerin.getId();
 
         Map<Integer, List<Modul>> plan = new TreeMap<>();
@@ -93,14 +95,47 @@ public class PlanungsgrundlageService {
         }
 
         // Lädt die bereits gespeicherten Modulzuordnungen.
+        for (Integer semesterNr :
+            semesterplanRepository.findPlannedSemesterNumbers(benutzerId)
+        ){
+            plan.put(semesterNr, new ArrayList<>());
+        }
+
+        // Ermittelt alle gültigen Modul-IDs der eigenen Studienordnung.
+        Set<Long> gueltigeModulIds = new HashSet<>();
+
+        for (Modul modul : studienordnungsmodule) {
+            gueltigeModulIds.add(modul.getId());
+        }
+
+        // Speichert bereits berücksichtigte Modul-IDs.
+        Set<Long> eingeplanteModulIds = new HashSet<>();
+
         List<SemesterplanEintrag> eintraege = semesterplanRepository.findAllForUser(benutzerId);
 
         for (SemesterplanEintrag eintrag : eintraege) {
+            Modul modul = eintrag.getModul();
+
+            // Verhindert Module einer anderen Studienordnung.
+            if (!gueltigeModulIds.contains(modul.getId())) {
+                throw new IllegalArgumentException(
+                    "Der Semesterplan enthält ein Modul "
+                    + "aus einer anderen Studienordnung."
+                );
+            }
+
+            // Verhindert doppelte Modulzuordnungen.
+            if (!eingeplanteModulIds.add(modul.getId())) {
+                throw new IllegalArgumentException(
+                    "Das Modul " + modul.getNummer()
+                    + " ist bereits mehrfach eingeplant."
+                );
+            }
 
             plan.computeIfAbsent(
                 eintrag.getSemesterNr(),
                 semesterNr -> new ArrayList<>()
-            ).add(eintrag.getModul());
+            ).add(modul);
         }
         return plan;
     }
