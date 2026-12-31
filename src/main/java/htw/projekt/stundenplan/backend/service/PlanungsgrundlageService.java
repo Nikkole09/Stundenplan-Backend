@@ -8,6 +8,7 @@ import java.util.Set;
 import java.util.TreeMap;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import htw.projekt.stundenplan.backend.entity.Benutzerkonto;
 import htw.projekt.stundenplan.backend.entity.Fortschritt;
@@ -33,6 +34,45 @@ public class PlanungsgrundlageService {
         this.fortschrittRepository = fortschrittRepository;
         this.belegungsregelService = belegungsregelService;
         this.semesterplanRepository = semesterplanRepository;
+    }
+
+    // Erstellt die individuelle Ausgangsgrundlage für den Planungsalgorithmus.
+    @Transactional(readOnly = true)
+    public Planungsgrundlage ermittlePlanungsgrundlage(
+        Benutzerkonto benutzerin
+    ){
+        // Persönliche Studiendaten prüfen.
+        pruefeStudiendaten(benutzerin);
+
+        // Module der eigenen Studienordnung laden.
+        List<Modul> module = ladeStudienordnungsmodule(benutzerin);
+
+        // Tatsächliche Studienleistungen laden.
+        List<Fortschritt> studienleistungen = ladeStudienleistungen(benutzerin);
+
+        // Bestandene Module ermitteln.
+        List<Modul> bestandeneModule = ermittleBestandeneModule(benutzerin, studienleistungen);
+
+        // Bereits gespeicherten Semesterplan laden.
+        Map<Integer, List<Modul>> gespeicherterPlan = ladeGespeichertenPlan(benutzerin, module);
+
+        // Noch einzuplanende Module ermitteln.
+        List<Modul> offeneModule = ermittleOffeneModule(module, bestandeneModule, gespeicherterPlan);
+
+        // Alle benötigten Informationen zusammenführen.
+        return new Planungsgrundlage(
+            benutzerin.getStudienordnung().getId(),
+            benutzerin.getStudienordnung().getKennung(),
+            benutzerin.getStudienjahrgang(),
+            benutzerin.getStudienordnung().getStandardsemester(),
+            benutzerin.getStudienordnung().getGesamtEcts(),
+
+            module,
+            studienleistungen,
+            bestandeneModule,
+            gespeicherterPlan,
+            offeneModule
+        );
     }
 
     // Prüft die persönlichen Angaben für die Semesterplanung.
