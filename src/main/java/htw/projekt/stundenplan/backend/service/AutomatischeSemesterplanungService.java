@@ -193,4 +193,34 @@ public class AutomatischeSemesterplanungService {
             );
         }
     }
+
+    // Ergänzt fehlende Semester bis zum letzten neu belegten Semester.
+    private void ergaenzeWartesemester(
+        Map<Integer, List<Modul>> plan,
+        int planungsstart,
+        Set<Long> neueModulIds
+    ){
+        int letztesNeuBelegtesSemester = plan.entrySet().stream()
+        .filter(semester ->
+            semester.getValue()
+            .stream()
+            .anyMatch(modul ->
+                neueModulIds.contains(
+                    modul.getId()
+                )
+            )
+        )
+        .mapToInt(semester -> semester.getKey())
+        .max()
+        .orElse(planungsstart - 1);
+
+        for (int semesterNr = planungsstart;
+            semesterNr < letztesNeuBelegtesSemester;
+            semesterNr++
+        ){
+            plan.computeIfAbsent(
+                semesterNr, nr -> new ArrayList<>()
+            );
+        }
+    }
 }
