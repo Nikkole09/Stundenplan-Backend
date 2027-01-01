@@ -126,6 +126,40 @@ public class SemesterplanVoraussetzungsService {
         return ermittlePlanungsvoraussetzungenAusPlan(user, ladeGeplanteModule(user, request));
     }
 
+    // Ermittelt tatsächliche und früher eingeplante Module ohne Doppelzählung.
+    List<Modul> ermittleVoraussichtlichBestandeneModule(
+        List<Modul> bestandeneModule,
+        Map<Integer, List<Modul>> plan,
+        int semesterNr
+    ){
+        Map<Long, Modul> voraussichtlichBestanden = new LinkedHashMap<>();
+
+        // Tatsächlich bestandene Module berücksichtigen.
+        for (Modul modul : bestandeneModule) {
+            voraussichtlichBestanden.put(
+                modul.getId(), modul
+            );
+        }
+
+        // Ausschließlich früher eingeplante Module berücksichtigen.
+        for (var semester : plan.entrySet()) {
+
+            if (semester.getKey() >= semesterNr) {
+                continue;
+            }
+
+            for (Modul modul : semester.getValue()) {
+                voraussichtlichBestanden.putIfAbsent(
+                    modul.getId(), modul
+                );
+            }
+        }
+
+        return List.copyOf(
+            voraussichtlichBestanden.values()
+        );
+    }
+
     // Prüft die Voraussetzungen eines bereits aufbereiteten Semesterplans.
     Map<Long, List<Voraussetzung>> ermittlePlanungsvoraussetzungenAusPlan(
         Benutzerkonto user,
