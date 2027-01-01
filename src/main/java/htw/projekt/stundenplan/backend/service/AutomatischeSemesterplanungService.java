@@ -33,4 +33,17 @@ public class AutomatischeSemesterplanungService {
 
         return Math.max(0, maximaleLp - eingeplanteLp);
     }
+
+    // Berechnet die LP für sämtliche Semester des Vorschlags.
+    private Map<Integer, Integer> berechneLpJeSemester(Map<Integer, List<Modul>> plan) {
+        Map<Integer, Integer> lpJeSemester = new TreeMap<>();
+
+        plan.forEach((semesterNr, semesterModule) ->
+            lpJeSemester.put(
+                semesterNr, berechneSemesterLp(semesterModule)
+            )
+        );
+
+        return lpJeSemester;
+    }
 }
