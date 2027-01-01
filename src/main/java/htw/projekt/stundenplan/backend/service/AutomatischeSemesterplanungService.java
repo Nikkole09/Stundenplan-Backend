@@ -139,6 +139,24 @@ public class AutomatischeSemesterplanungService {
             maximaleLp
         );
 
+        // Den endgültigen Vorschlag mit denselben Regeln prüfen.
+        Map<Long, List<Voraussetzung>> voraussetzungen = voraussetzungsService
+        .ermittlePlanungsvoraussetzungenAusPlan(
+            grundlage.studienbeginn(),
+            grundlage.bestandeneModule(),
+            plan,
+            regeln
+        );
+
+        // Fehlende Voraussetzungen und Angebotsprobleme ausgeben.
+        planungshinweise.addAll(
+            pruefungsService.ermittlePlanungshinweiseAusPlan(
+                grundlage.studienbeginn(),
+                plan,
+                voraussetzungen
+            )
+        );
+
         // Voraussichtliche Studiendauer berechnen.
         Abschlussprognose abschlussprognose =
         berechneAbschlussprognose(
