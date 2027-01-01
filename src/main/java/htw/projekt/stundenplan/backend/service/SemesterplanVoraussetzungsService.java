@@ -201,57 +201,53 @@ public class SemesterplanVoraussetzungsService {
             fortschrittRepository.findAllForUser(user.getId())
         );
 
-        Map<Long, Modul> voraussichtlichBestanden = new LinkedHashMap<>();
+        return ermittlePlanungsvoraussetzungenAusPlan(
+        user.getStudienjahrgang(),
+        bestandeneModule,
+        plan,
+        ladePlanungsregeln(
+            user.getStudienordnung().getId()
+        )
+        );
+    }
 
-        for (Modul modul : bestandeneModule) {
+    // Gemeinsame Prüfung für gespeicherte Pläne und neue Vorschläge.
+    Map<Long, List<Voraussetzung>> ermittlePlanungsvoraussetzungenAusPlan(
+        String studienbeginn,
+        List<Modul> bestandeneModule,
+        Map<Integer, List<Modul>> plan,
+        Planungsregeln regeln
+    ){
+        Set<Long> bestandeneIds = bestandeneModule.stream()
+        .map(Modul::getId)
+        .collect(Collectors.toSet());
 
-            voraussichtlichBestanden.put(
-                modul.getId(),
-                modul
-            );
-        }
+        Map<Long, List<Voraussetzung>> ergebnis = new LinkedHashMap<>();
 
-        Set<Long> tatsaechlichBestandeneIds = new HashSet<>(voraussichtlichBestanden.keySet());
+        // Semester chronologisch prüfen.
+        for (var semester : new TreeMap<>(plan).entrySet()) {
 
-        List<Modul> zuPruefendeModule = new ArrayList<>();
-
-        Map<Long, List<Modul>> bestandeneModuleNachModul = new HashMap<>();
-
-        // Semester chronologisch überprüfen.
-        for (List<Modul> semesterModule : plan.values()) {
-
-            for (Modul modul : semesterModule) {
+            for (Modul modul : semester.getValue()) {
 
                 // Tatsächlich bestandene Module nicht erneut prüfen.
-                if (tatsaechlichBestandeneIds.contains(modul.getId())) {
+                if (bestandeneIds.contains(modul.getId())) {
                     continue;
                 }
 
-                zuPruefendeModule.add(modul);
-
-                bestandeneModuleNachModul.put(
+                ergebnis.put(
                     modul.getId(),
-                    List.copyOf(voraussichtlichBestanden.values())
-                );
-            }
-
-            // Erst nach Prüfung des gesamten Semesters werden dessen
-            // Module für spätere Semester als bestanden berücksichtigt.
-            for (Modul modul : semesterModule) {
-
-                voraussichtlichBestanden.putIfAbsent(
-                    modul.getId(),
-                    modul
+                    pruefeModulImSemester(
+                        modul,
+                        studienbeginn,
+                        semester.getKey(),
+                        bestandeneModule,
+                        plan,
+                        regeln
+                    )
                 );
             }
         }
-
-        return belegungsregelService.ermittlePlanungsVoraussetzungen(
-            user,
-            zuPruefendeModule,
-            bestandeneModuleNachModul
-        );
-
+        return ergebnis;
     }
 
     // Erstellt einen verständlichen Hinweis zur fehlenden Voraussetzung.
