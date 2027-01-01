@@ -11,12 +11,14 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 
+import htw.projekt.stundenplan.backend.dto.dashboard.DashboardModule.Voraussetzung;
 import htw.projekt.stundenplan.backend.dto.semesterplan.SemesterplanPlanungshinweis;
 import htw.projekt.stundenplan.backend.entity.Angebotssemester;
 import htw.projekt.stundenplan.backend.entity.Benutzerkonto;
 import htw.projekt.stundenplan.backend.entity.Modul;
 import htw.projekt.stundenplan.backend.service.AutomatischerPlanungsvorschlag.Abschlussprognose;
 import htw.projekt.stundenplan.backend.service.AutomatischerPlanungsvorschlag.NichtEinplanbaresModul;
+import htw.projekt.stundenplan.backend.service.BelegungsregelService.Planungsregeln;
 import htw.projekt.stundenplan.backend.util.Semesterzeitraum;
 
 import org.springframework.stereotype.Service;
@@ -26,12 +28,14 @@ import org.springframework.transaction.annotation.Transactional;
 public class AutomatischeSemesterplanungService {
     private final PlanungsgrundlageService planungsgrundlageService;
     private final SemesterplanPruefungsService pruefungsService;
+    private final SemesterplanVoraussetzungsService voraussetzungsService;
 
     public AutomatischeSemesterplanungService(PlanungsgrundlageService planungsgrundlageService,
-        SemesterplanPruefungsService pruefungsService
+        SemesterplanPruefungsService pruefungsService, SemesterplanVoraussetzungsService voraussetzungsService
     ){
         this.planungsgrundlageService = planungsgrundlageService;
         this.pruefungsService = pruefungsService;
+        this.voraussetzungsService = voraussetzungsService;
     }
 
     // Erstellt einen individuellen Planungsvorschlag ohne Speicherung.
@@ -68,6 +72,12 @@ public class AutomatischeSemesterplanungService {
     ){
 
         int maximaleLp = konfiguration.maximaleLp();
+
+        // Regeln der persönlichen Studienordnung einmalig laden.
+        Planungsregeln regeln =
+        voraussetzungsService.ladePlanungsregeln(
+            grundlage.studienordnungId()
+        );
 
         // Aktuelles persönliches Semester bestimmen.
         int planungsstart = Semesterzeitraum.aktuellesSemester(
@@ -107,7 +117,8 @@ public class AutomatischeSemesterplanungService {
             plan,
             planungsstart,
             maximaleLp,
-            neueModulIds
+            neueModulIds,
+            regeln
         );
 
         // Notwendige Lückensemester ergänzen.
@@ -231,7 +242,9 @@ public class AutomatischeSemesterplanungService {
         int maximaleLp,
         Map<Integer, List<Modul>> plan,
         List<Modul> offeneModule,
-        Set<Long> neueModulIds
+        Set<Long> neueModulIds,
+        List<Modul> bestandeneModule,
+        Planungsregeln regeln
     ) {
         List<Modul> semesterModule = plan.getOrDefault(
             semesterNr, new ArrayList<>()
@@ -268,6 +281,24 @@ public class AutomatischeSemesterplanungService {
                 continue;
             }
 
+            // NV und LP-Voraussetzungen müssen voraussichtlich erfüllt sein.
+            List<Voraussetzung> voraussetzungen =
+            voraussetzungsService.pruefeModulImSemester(
+                modul,
+                studienbeginn,
+                semesterNr,
+                bestandeneModule,
+                plan,
+                regeln
+            );
+
+            // Bei fehlenden notwendigen Voraussetzungen das Modul zurückstellen.
+            if (!voraussetzungsService.ermittleFehlendeNotwendigeVoraussetzungen
+                (voraussetzungen).isEmpty()
+            ){
+                continue;
+            }
+
             // Modul zum Vorschlag hinzufügen.
             semesterModule.add(modul);
 
@@ -292,7 +323,8 @@ public class AutomatischeSemesterplanungService {
         Map<Integer, List<Modul>> plan,
         int planungsstart,
         int maximaleLp,
-        Set<Long> neueModulIds
+        Set<Long> neueModulIds,
+        Planungsregeln regeln
     ){
         // Module oberhalb der LP-Obergrenze können nicht eingeplant werden.
         List<Modul> offeneModule = new ArrayList<>(
@@ -325,7 +357,9 @@ public class AutomatischeSemesterplanungService {
                 maximaleLp,
                 plan,
                 offeneModule,
-                neueModulIds
+                neueModulIds,
+                grundlage.bestandeneModule(),
+                regeln
             );
         }
     }
