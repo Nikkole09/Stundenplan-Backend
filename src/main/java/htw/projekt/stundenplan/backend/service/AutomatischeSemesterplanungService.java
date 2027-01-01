@@ -1,7 +1,9 @@
 package htw.projekt.stundenplan.backend.service;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
@@ -23,6 +25,105 @@ public class AutomatischeSemesterplanungService {
 
     public AutomatischeSemesterplanungService(SemesterplanPruefungsService pruefungsService) {
         this.pruefungsService = pruefungsService;
+    }
+
+    // Führt die einzelnen Schritte des Planungsalgorithmus zusammen.
+    AutomatischerPlanungsvorschlag erstelleVorschlagAusGrundlage(
+        Planungsgrundlage grundlage,
+        Planungskonfiguration konfiguration,
+        LocalDate stichtag
+    ){
+
+        int maximaleLp = konfiguration.maximaleLp();
+
+        // Aktuelles persönliches Semester bestimmen.
+        int planungsstart = Semesterzeitraum.aktuellesSemester(
+            grundlage.studienbeginn(), stichtag
+        );
+
+        // Bearbeitbare Kopie des gespeicherten Plans erstellen.
+        Map<Integer, List<Modul>> plan = kopierePlan(grundlage.gespeicherterPlan());
+
+        // Bestandene Modul-IDs ermitteln.
+        Set<Long> bestandeneModulIds = new HashSet<>();
+
+        for (Modul modul : grundlage.bestandeneModule()) {
+            bestandeneModulIds.add(modul.getId());
+        }
+
+        // Bereits bestehende LP-Überschreitungen erkennen.
+        List<SemesterplanPlanungshinweis> planungshinweise =
+        ermittleLpUeberschreitungen(plan, maximaleLp);
+
+        // Noch offene Module in vergangenen Semestern erkennen.
+        List<SemesterplanPlanungshinweis> vergangenheitsHinweise =
+        ermittleVergangenheitsHinweise(
+            plan,
+            bestandeneModulIds,
+            planungsstart
+        );
+
+        planungshinweise.addAll(vergangenheitsHinweise);
+
+        // Neu hinzugefügte Module separat erfassen.
+        Set<Long> neueModulIds = new HashSet<>();
+
+        // Offene Module auf Semester verteilen.
+        verteileOffeneModule(
+            grundlage,
+            plan,
+            planungsstart,
+            maximaleLp,
+            neueModulIds
+        );
+
+        // Notwendige Lückensemester ergänzen.
+        ergaenzeWartesemester(
+            plan,
+            planungsstart,
+            neueModulIds
+        );
+
+        // Eingeplante LP je Semester berechnen.
+        Map<Integer, Integer> lpJeSemester = berechneLpJeSemester(plan);
+
+        // Nicht einplanbare Module erfassen.
+        List<NichtEinplanbaresModul> nichtEinplanbareModule =
+        ermittleNichtEinplanbareModule(
+            grundlage,
+            neueModulIds,
+            maximaleLp
+        );
+
+        // Voraussichtliche Studiendauer berechnen.
+        Abschlussprognose abschlussprognose =
+        berechneAbschlussprognose(
+            plan,
+            bestandeneModulIds,
+            nichtEinplanbareModule,
+            vergangenheitsHinweise
+        );
+
+        // Planungshinweise chronologisch sortieren.
+        planungshinweise.sort(
+            Comparator.comparing(
+                SemesterplanPlanungshinweis::semesterNr
+            )
+        );
+
+        // Fertigen Planungsvorschlag zurückgeben.
+        return new AutomatischerPlanungsvorschlag(
+            konfiguration,
+            grundlage.studienordnung(),
+            grundlage.studienbeginn(),
+            planungsstart,
+            plan,
+            lpJeSemester,
+            neueModulIds,
+            planungshinweise,
+            nichtEinplanbareModule,
+            abschlussprognose
+        );
     }
 
     // Erstellt eine bearbeitbare Kopie des gespeicherten Semesterplans.
