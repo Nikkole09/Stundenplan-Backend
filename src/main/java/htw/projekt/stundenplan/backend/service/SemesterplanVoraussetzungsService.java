@@ -250,6 +250,18 @@ public class SemesterplanVoraussetzungsService {
         return ergebnis;
     }
 
+    // Ermittelt fehlende Voraussetzungen, die eine Einplanung verhindern.
+    List<Voraussetzung> ermittleFehlendeNotwendigeVoraussetzungen(
+        List<Voraussetzung> voraussetzungen
+    ) {
+        return voraussetzungen.stream()
+        .filter(v ->!v.erfuellt() && ("NV".equals(v.typ())
+                || v.erforderlicheLp() != null
+            )
+        )
+        .toList();
+    }
+
     // Erstellt einen verständlichen Hinweis zur fehlenden Voraussetzung.
     private SemesterplanVoraussetzungshinweis erstelleHinweis(Long modulId, Integer semesterNr, Voraussetzung voraussetzung){
         String typ = voraussetzung.typ();
