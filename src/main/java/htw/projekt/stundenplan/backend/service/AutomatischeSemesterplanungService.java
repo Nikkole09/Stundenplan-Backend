@@ -21,4 +21,9 @@ public class AutomatischeSemesterplanungService {
 
         return plan;
     }
+
+    // Berechnet die gesamten eingeplanten LP eines Semesters.
+    private int berechneSemesterLp(List<Modul> semesterModule) {
+        return semesterModule.stream().mapToInt(Modul::getEcts).sum();
+    }
 }
