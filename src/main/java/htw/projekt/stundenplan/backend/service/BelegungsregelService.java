@@ -194,6 +194,32 @@ public class BelegungsregelService {
                 );
         }
 
+        // Enthält die einmalig geladenen Regeln einer Studienordnung.
+        record Planungsregeln(
+        Map<Long, List<ModulVoraussetzung>> modulregeln,
+        Map<Long, List<ModulLpVoraussetzung>> lpRegeln
+        ) {
+        }
+
+        // Lädt alle NV-, EV- und LP-Regeln einer Studienordnung.
+        Planungsregeln ladePlanungsregeln(Long studienordnungId) {
+                Map<Long, List<ModulVoraussetzung>> modulregeln = voraussetzungRepository
+                .findAllByStudienordnungId(studienordnungId)
+                .stream()
+                .collect(Collectors.groupingBy(
+                v -> v.getModul().getId()
+                ));
+
+                Map<Long, List<ModulLpVoraussetzung>> lpRegeln = lpRepository
+                .findAllByStudienordnungId(studienordnungId)
+                .stream()
+                .collect(Collectors.groupingBy(
+                v -> v.getModul().getId()
+                ));
+
+                return new Planungsregeln(modulregeln, lpRegeln);
+        }
+
         // Lädt und verarbeitet die Regeln einer Studienordnung gemeinsam.
         private Map<Long, List<Voraussetzung>> ermittleVoraussetzungenGebundelt(
                 Benutzerkonto user,
