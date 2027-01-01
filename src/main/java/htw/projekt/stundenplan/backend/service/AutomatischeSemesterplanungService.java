@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
+import htw.projekt.stundenplan.backend.dto.semesterplan.SemesterplanPlanungshinweis;
 import htw.projekt.stundenplan.backend.entity.Modul;
 import io.swagger.v3.oas.annotations.servers.Server;
 
@@ -45,5 +46,33 @@ public class AutomatischeSemesterplanungService {
         );
 
         return lpJeSemester;
+    }
+
+    // Ermittelt LP-Überschreitungen im bereits gespeicherten Plan.
+    private List<SemesterplanPlanungshinweis> ermittleLpUeberschreitungen(Map<Integer, List<Modul>> plan, int maximaleLp) {
+        List<SemesterplanPlanungshinweis> hinweise = new ArrayList<>();
+
+        for (var semester : plan.entrySet()) {
+            int eingeplanteLp = berechneSemesterLp(semester.getValue());
+            if (eingeplanteLp > maximaleLp) {
+                String begruendung = "Bereits " + eingeplanteLp
+                + " LP eingeplant (max. "
+                + maximaleLp + " LP). "
+                + "Bestehende Module werden nicht automatisch entfernt.";
+
+                hinweise.add(
+                    new SemesterplanPlanungshinweis(
+                        null,
+                        semester.getKey(),
+                        "LP_OBERGRENZE",
+                        begruendung,
+                        null,
+                        null,
+                        null
+                    )
+                );
+            }
+        }
+        return hinweise;
     }
 }
