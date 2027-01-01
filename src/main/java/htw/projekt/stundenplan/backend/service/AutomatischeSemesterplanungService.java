@@ -7,9 +7,9 @@ import java.util.TreeMap;
 
 import htw.projekt.stundenplan.backend.dto.semesterplan.SemesterplanPlanungshinweis;
 import htw.projekt.stundenplan.backend.entity.Modul;
-import io.swagger.v3.oas.annotations.servers.Server;
+import org.springframework.stereotype.Service;
 
-@Server
+@Service
 public class AutomatischeSemesterplanungService {
     // Erstellt eine bearbeitbare Kopie des gespeicherten Semesterplans.
     private Map<Integer, List<Modul>> kopierePlan(Map<Integer, List<Modul>> gespeicherterPlan) {
