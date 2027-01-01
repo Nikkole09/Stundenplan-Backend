@@ -11,6 +11,7 @@ import java.util.TreeMap;
 import htw.projekt.stundenplan.backend.dto.semesterplan.SemesterplanPlanungshinweis;
 import htw.projekt.stundenplan.backend.entity.Angebotssemester;
 import htw.projekt.stundenplan.backend.entity.Modul;
+import htw.projekt.stundenplan.backend.service.AutomatischerPlanungsvorschlag.NichtEinplanbaresModul;
 import htw.projekt.stundenplan.backend.util.Semesterzeitraum;
 
 import org.springframework.stereotype.Service;
@@ -222,5 +223,45 @@ public class AutomatischeSemesterplanungService {
                 semesterNr, nr -> new ArrayList<>()
             );
         }
+    }
+
+    // Ermittelt Module, die nicht automatisch eingeplant werden konnten.
+    private List<NichtEinplanbaresModul> ermittleNichtEinplanbareModule(
+        Planungsgrundlage grundlage,
+        Set<Long> neueModulIds,
+        int maximaleLp
+    ){
+        List<NichtEinplanbaresModul> nichtEinplanbareModule = new ArrayList<>();
+
+        for (Modul modul : grundlage.offeneModule()) {
+
+            // Erfolgreich eingeplante Module überspringen.
+            if (neueModulIds.contains(modul.getId())) {
+                continue;
+            }
+
+            String begruendung;
+
+            // Das Modul überschreitet allein bereits die LP-Obergrenze.
+            if (modul.getEcts() > maximaleLp) {
+                begruendung = "Das Modul benötigt "
+                + modul.getEcts()
+                + " LP und überschreitet die gewählte "
+                + "LP-Obergrenze von "
+                + maximaleLp
+                + " LP.";
+            } else {
+                begruendung = "Innerhalb des Planungszeitraums war "
+                + "kein geeignetes Semester mit ausreichender "
+                + "LP-Kapazität verfügbar.";
+            }
+
+            nichtEinplanbareModule.add(
+                new NichtEinplanbaresModul(
+                    modul, List.of(begruendung)
+                )
+            );
+        }
+        return nichtEinplanbareModule;
     }
 }
