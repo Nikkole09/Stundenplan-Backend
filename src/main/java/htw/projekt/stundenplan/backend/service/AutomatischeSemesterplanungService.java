@@ -264,4 +264,44 @@ public class AutomatischeSemesterplanungService {
         }
         return nichtEinplanbareModule;
     }
+
+    // Erkennt noch nicht bestandene Module in vergangenen Semestern.
+    private List<SemesterplanPlanungshinweis> ermittleVergangenheitsHinweise(
+        Map<Integer, List<Modul>> plan,
+        Set<Long> bestandeneModulIds,
+        int planungsstart
+    ){
+        List<SemesterplanPlanungshinweis> hinweise = new ArrayList<>();
+
+        for (var semester : plan.entrySet()) {
+
+            // Nur vergangene Semester überprüfen.
+            if (semester.getKey() >= planungsstart) {
+                continue;
+            }
+
+            for (Modul modul : semester.getValue()) {
+
+                // Bestandene Module benötigen keinen Hinweis.
+                if (bestandeneModulIds.contains(modul.getId())) {
+                    continue;
+                }
+
+                hinweise.add(
+                    new SemesterplanPlanungshinweis(
+                        modul.getId(),
+                        semester.getKey(),
+                        "VERGANGENES_SEMESTER",
+                        "Das Modul ist in einem vergangenen "
+                        + "Semester eingeplant und noch nicht bestanden. "
+                        + "Bitte überprüfe die Semesterzuordnung.",
+                        null,
+                        null,
+                        null
+                    )
+                );
+            }
+        }
+        return hinweise;
+    }
 }
