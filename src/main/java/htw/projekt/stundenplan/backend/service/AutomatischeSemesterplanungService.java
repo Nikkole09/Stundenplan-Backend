@@ -1,6 +1,7 @@
 package htw.projekt.stundenplan.backend.service;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
@@ -146,6 +147,50 @@ public class AutomatischeSemesterplanungService {
         // Ein neues Semester nur anlegen, wenn Module eingeplant wurden.
         if (!semesterModule.isEmpty()) {
             plan.put(semesterNr, semesterModule);
+        }
+    }
+
+    // Verteilt offene Module chronologisch auf persönliche Semester.
+    private void verteileOffeneModule(
+        Planungsgrundlage grundlage,
+        Map<Integer, List<Modul>> plan,
+        int planungsstart,
+        int maximaleLp,
+        Set<Long> neueModulIds
+    ){
+        // Module oberhalb der LP-Obergrenze können nicht eingeplant werden.
+        List<Modul> offeneModule = new ArrayList<>(
+            grundlage.offeneModule()
+            .stream()
+            .filter(modul -> modul.getEcts() <= maximaleLp)
+            .toList()
+        );
+
+        // Module früherer regulärer Fachsemester bevorzugen.
+        offeneModule.sort(
+            Comparator.comparing(Modul::getSemester)
+            .thenComparing(Modul::getNummer)
+            .thenComparing(Modul::getId)
+        );
+
+        // Begrenzt die Anzahl der Planungsversuche.
+        int maximaleVersuche = 2 * (offeneModule.size() + plan.size() + 1);
+
+        // Beginnt im aktuellen Semester und plant chronologisch weiter.
+        for (int versuch = 0;
+            versuch < maximaleVersuche && !offeneModule.isEmpty();
+            versuch++
+        ){
+            int semesterNr = planungsstart + versuch;
+
+            planeSemester(
+                grundlage.studienbeginn(),
+                semesterNr,
+                maximaleLp,
+                plan,
+                offeneModule,
+                neueModulIds
+            );
         }
     }
 }
