@@ -20,6 +20,8 @@ import htw.projekt.stundenplan.backend.entity.Benutzerkonto;
 import htw.projekt.stundenplan.backend.entity.Modul;
 import htw.projekt.stundenplan.backend.repository.FortschrittRepository;
 import htw.projekt.stundenplan.backend.repository.ModulRepository;
+import htw.projekt.stundenplan.backend.service.BelegungsregelService.Planungsregeln;
+
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -157,6 +159,34 @@ public class SemesterplanVoraussetzungsService {
 
         return List.copyOf(
             voraussichtlichBestanden.values()
+        );
+    }
+
+    // Lädt die Regeln für eine vollständige Planung nur einmal.
+    Planungsregeln ladePlanungsregeln(Long studienordnungId) {
+        return belegungsregelService.ladePlanungsregeln(studienordnungId);
+    }
+
+    // Prüft ein Modul zu Beginn seines vorgesehenen Semesters.
+    List<Voraussetzung> pruefeModulImSemester(
+        Modul modul,
+        String studienbeginn,
+        int semesterNr,
+        List<Modul> bestandeneModule,
+        Map<Integer, List<Modul>> plan,
+        Planungsregeln regeln
+    ){
+        List<Modul> voraussichtlichBestanden =
+        ermittleVoraussichtlichBestandeneModule(
+            bestandeneModule,
+            plan,
+            semesterNr
+        );
+
+        return belegungsregelService.wertePlanungsVoraussetzungenAus(
+            modul,
+            voraussichtlichBestanden,
+            regeln
         );
     }
 
