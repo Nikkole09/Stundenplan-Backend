@@ -1,6 +1,7 @@
 package htw.projekt.stundenplan.backend.service;
 
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -12,19 +13,51 @@ import java.util.TreeMap;
 
 import htw.projekt.stundenplan.backend.dto.semesterplan.SemesterplanPlanungshinweis;
 import htw.projekt.stundenplan.backend.entity.Angebotssemester;
+import htw.projekt.stundenplan.backend.entity.Benutzerkonto;
 import htw.projekt.stundenplan.backend.entity.Modul;
 import htw.projekt.stundenplan.backend.service.AutomatischerPlanungsvorschlag.Abschlussprognose;
 import htw.projekt.stundenplan.backend.service.AutomatischerPlanungsvorschlag.NichtEinplanbaresModul;
 import htw.projekt.stundenplan.backend.util.Semesterzeitraum;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class AutomatischeSemesterplanungService {
+    private final PlanungsgrundlageService planungsgrundlageService;
     private final SemesterplanPruefungsService pruefungsService;
 
-    public AutomatischeSemesterplanungService(SemesterplanPruefungsService pruefungsService) {
+    public AutomatischeSemesterplanungService(PlanungsgrundlageService planungsgrundlageService,
+        SemesterplanPruefungsService pruefungsService
+    ){
+        this.planungsgrundlageService = planungsgrundlageService;
         this.pruefungsService = pruefungsService;
+    }
+
+    // Erstellt einen individuellen Planungsvorschlag ohne Speicherung.
+    @Transactional(readOnly = true)
+    public AutomatischerPlanungsvorschlag erstelleVorschlag(
+        Benutzerkonto benutzerin,
+        Planungskonfiguration konfiguration
+    ){
+        if (konfiguration == null) {
+            throw new IllegalArgumentException(
+                "Die Planungskonfiguration fehlt."
+            );
+        }
+
+        // Individuelle Planungsgrundlage aus T3 laden.
+        Planungsgrundlage grundlage = planungsgrundlageService
+        .ermittlePlanungsgrundlage(benutzerin);
+
+        // Aktuelles Datum in Berlin bestimmen.
+        LocalDate stichtag = LocalDate.now(ZoneId.of("Europe/Berlin"));
+
+        return erstelleVorschlagAusGrundlage(
+            grundlage,
+            konfiguration,
+            stichtag
+        );
     }
 
     // Führt die einzelnen Schritte des Planungsalgorithmus zusammen.
