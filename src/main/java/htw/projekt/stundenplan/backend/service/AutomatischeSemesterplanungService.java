@@ -1,16 +1,27 @@
 package htw.projekt.stundenplan.backend.service;
 
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 
 import htw.projekt.stundenplan.backend.dto.semesterplan.SemesterplanPlanungshinweis;
+import htw.projekt.stundenplan.backend.entity.Angebotssemester;
 import htw.projekt.stundenplan.backend.entity.Modul;
+import htw.projekt.stundenplan.backend.util.Semesterzeitraum;
+
 import org.springframework.stereotype.Service;
 
 @Service
 public class AutomatischeSemesterplanungService {
+    private final SemesterplanPruefungsService pruefungsService;
+
+    public AutomatischeSemesterplanungService(SemesterplanPruefungsService pruefungsService) {
+        this.pruefungsService = pruefungsService;
+    }
+
     // Erstellt eine bearbeitbare Kopie des gespeicherten Semesterplans.
     private Map<Integer, List<Modul>> kopierePlan(Map<Integer, List<Modul>> gespeicherterPlan) {
         Map<Integer, List<Modul>> plan = new TreeMap<>();
@@ -74,5 +85,67 @@ public class AutomatischeSemesterplanungService {
             }
         }
         return hinweise;
+    }
+
+    // Verteilt geeignete offene Module auf ein persönliches Semester.
+    private void planeSemester(
+        String studienbeginn,
+        int semesterNr,
+        int maximaleLp,
+        Map<Integer, List<Modul>> plan,
+        List<Modul> offeneModule,
+        Set<Long> neueModulIds
+    ) {
+        List<Modul> semesterModule = plan.getOrDefault(
+            semesterNr, new ArrayList<>()
+        );
+
+        // Berücksichtigt alle bereits eingeplanten Module.
+        int freieLp = ermittleFreieLp(semesterModule, maximaleLp);
+
+        // In vollen oder bereits überfüllten Semestern nichts ergänzen.
+        if (freieLp == 0) {
+            return;
+        }
+
+        String zeitraum = Semesterzeitraum.berechnen(
+            studienbeginn, semesterNr
+        );
+
+        Iterator<Modul> iterator = offeneModule.iterator();
+
+        while (iterator.hasNext() && freieLp > 0) {
+
+            Modul modul = iterator.next();
+
+            // Ist das Modul zu groß, wird das nächste Modul geprüft.
+            if (modul.getEcts() > freieLp) {
+                continue;
+            }
+
+            // Reguläres Angebotssemester ermitteln.
+            Angebotssemester angebot = pruefungsService.ermittleAngebotssemester(modul);
+
+            // Modul nur in einem geeigneten Semester einplanen.
+            if (!pruefungsService.passtZumAngebotssemester(angebot, zeitraum)) {
+                continue;
+            }
+
+            // Modul zum Vorschlag hinzufügen.
+            semesterModule.add(modul);
+
+            neueModulIds.add(modul.getId());
+
+            // Freie LP nach jeder Modulzuordnung aktualisieren.
+            freieLp -= modul.getEcts();
+
+            // Eingeplantes Modul aus der Liste offener Module entfernen.
+            iterator.remove();
+        }
+
+        // Ein neues Semester nur anlegen, wenn Module eingeplant wurden.
+        if (!semesterModule.isEmpty()) {
+            plan.put(semesterNr, semesterModule);
+        }
     }
 }
