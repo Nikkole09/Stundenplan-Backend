@@ -26,4 +26,11 @@ public class AutomatischeSemesterplanungService {
     private int berechneSemesterLp(List<Modul> semesterModule) {
         return semesterModule.stream().mapToInt(Modul::getEcts).sum();
     }
+
+    // Ermittelt die noch verfügbare LP-Kapazität.
+    private int ermittleFreieLp(List<Modul> semesterModule,int maximaleLp){
+        int eingeplanteLp = berechneSemesterLp(semesterModule);
+
+        return Math.max(0, maximaleLp - eingeplanteLp);
+    }
 }
