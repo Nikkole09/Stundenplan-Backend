@@ -11,6 +11,7 @@ import java.util.TreeMap;
 import htw.projekt.stundenplan.backend.dto.semesterplan.SemesterplanPlanungshinweis;
 import htw.projekt.stundenplan.backend.entity.Angebotssemester;
 import htw.projekt.stundenplan.backend.entity.Modul;
+import htw.projekt.stundenplan.backend.service.AutomatischerPlanungsvorschlag.Abschlussprognose;
 import htw.projekt.stundenplan.backend.service.AutomatischerPlanungsvorschlag.NichtEinplanbaresModul;
 import htw.projekt.stundenplan.backend.util.Semesterzeitraum;
 
@@ -303,5 +304,57 @@ public class AutomatischeSemesterplanungService {
             }
         }
         return hinweise;
+    }
+
+    // Berechnet die voraussichtliche Studiendauer des Vorschlags.
+    private Abschlussprognose berechneAbschlussprognose(
+        Map<Integer, List<Modul>> plan,
+        Set<Long> bestandeneModulIds,
+        List<NichtEinplanbaresModul> nichtEinplanbareModule,
+        List<SemesterplanPlanungshinweis> vergangenheitsHinweise
+    ){
+
+        // Ermittelt das letzte Semester mit eingeplanten Modulen.
+        Integer letztesBelegtesSemester = plan.entrySet()
+        .stream()
+        .filter(semester -> !semester.getValue().isEmpty())
+        .map(Map.Entry::getKey)
+        .max(Integer::compareTo)
+        .orElse(null);
+
+        // Ermittelt das letzte Semester mit noch nicht bestandenen Modulen.
+        Integer letztesOffenesSemester = plan.entrySet()
+        .stream()
+        .filter(semester -> semester.getValue()
+            .stream()
+            .anyMatch(modul ->
+                !bestandeneModulIds.contains(
+                    modul.getId()
+                )
+            )
+        )
+        .map(Map.Entry::getKey)
+        .max(Integer::compareTo)
+        .orElse(null);
+
+        // Prüft, ob noch Module für den Studienabschluss fehlen.
+        boolean bereitsAbgeschlossen = letztesOffenesSemester == null
+        && nichtEinplanbareModule.isEmpty();
+
+        Integer voraussichtlicheStudiendauer = null;
+
+        // Eine Studiendauer nur berechnen, wenn alle offenen Module
+        // zeitlich eingeplant werden konnten.
+        if (!bereitsAbgeschlossen && nichtEinplanbareModule.isEmpty()
+            && vergangenheitsHinweise.isEmpty()
+        ){
+            voraussichtlicheStudiendauer = letztesOffenesSemester;
+        }
+
+        return new Abschlussprognose(
+            voraussichtlicheStudiendauer,
+            letztesBelegtesSemester,
+            bereitsAbgeschlossen
+        );
     }
 }
