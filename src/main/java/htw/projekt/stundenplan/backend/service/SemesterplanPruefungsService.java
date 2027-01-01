@@ -28,7 +28,7 @@ public class SemesterplanPruefungsService {
     }
 
     // Ermittelt das reguläre Angebotssemester eines Moduls.
-    private Angebotssemester ermittleAngebotssemester(Modul modul) {
+    Angebotssemester ermittleAngebotssemester(Modul modul) {
 
         // Angaben aus der Adminverwaltung haben Vorrang.
         if (modul.getAngebotssemester() != null) {
@@ -75,6 +75,16 @@ public class SemesterplanPruefungsService {
         : Angebotssemester.WINTERSEMESTER;
     }
 
+    // Prüft, ob das Modul im vorgesehenen Semester angeboten wird.
+    boolean passtZumAngebotssemester(Angebotssemester angebot, String zeitraum) {
+        if (angebot == null || angebot == Angebotssemester.BEIDE) {
+            return true;
+        }
+
+        return (angebot == Angebotssemester.WINTERSEMESTER && zeitraum.startsWith("WiSe"))
+        || (angebot == Angebotssemester.SOMMERSEMESTER && zeitraum.startsWith("SoSe"));
+    }
+
     // Ermittelt Hinweise bei unpassenden Angebotssemestern.
     private List<SemesterplanPlanungshinweis> ermittleAngebotshinweise(
         Benutzerkonto user,
@@ -103,8 +113,7 @@ public class SemesterplanPruefungsService {
                     semester.getKey()
                 );
 
-                boolean passt = (angebot == Angebotssemester.WINTERSEMESTER && zeitraum.startsWith("WiSe"))
-                ||(angebot == Angebotssemester.SOMMERSEMESTER && zeitraum.startsWith("SoSe"));
+                boolean passt = passtZumAngebotssemester(angebot, zeitraum);
 
                 if (!passt) {
                     String angebotszeitraum =
