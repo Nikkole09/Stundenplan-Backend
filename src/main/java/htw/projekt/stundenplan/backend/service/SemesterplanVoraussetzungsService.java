@@ -166,6 +166,31 @@ public class SemesterplanVoraussetzungsService {
         return belegungsregelService.ladePlanungsregeln(studienordnungId);
     }
 
+    // Erkennt die Abschlusskolloquien beider Studienordnungen.
+    boolean istAbschlusskolloquium(Modul modul) {
+        String stupo = modul.getStudienordnung().getKennung();
+
+        return ("08/24".equals(stupo) && "B65".equals(modul.getNummer()))
+        || ("17/14".equals(stupo) && "B63".equals(modul.getNummer()));
+    }
+
+    // Erkennt das zur jeweiligen Studienordnung gehörende Abschlusspaar.
+    boolean istPassendesAbschlusspaar(
+        Modul arbeit,
+        Modul kolloquium
+    ) {
+        if (!istAbschlusskolloquium(kolloquium) || !kolloquium.getStudienordnung().getId()
+            .equals(arbeit.getStudienordnung().getId())
+        ){
+            return false;
+        }
+
+        String stupo = kolloquium.getStudienordnung().getKennung();
+
+        return ("08/24".equals(stupo) && "B66".equals(arbeit.getNummer()))
+        || ("17/14".equals(stupo) && "B64".equals(arbeit.getNummer()));
+    }
+
     // Prüft ein Modul zu Beginn seines vorgesehenen Semesters.
     List<Voraussetzung> pruefeModulImSemester(
         Modul modul,
