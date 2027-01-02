@@ -1,7 +1,6 @@
 package htw.projekt.stundenplan.backend.service;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -263,7 +262,7 @@ public class SemesterplanVoraussetzungsService {
     }
 
     // Erstellt einen verständlichen Hinweis zur fehlenden Voraussetzung.
-    private SemesterplanVoraussetzungshinweis erstelleHinweis(Long modulId, Integer semesterNr, Voraussetzung voraussetzung){
+    SemesterplanVoraussetzungshinweis erstelleHinweis(Long modulId, Integer semesterNr, Voraussetzung voraussetzung){
         String typ = voraussetzung.typ();
         String begruendung;
 
