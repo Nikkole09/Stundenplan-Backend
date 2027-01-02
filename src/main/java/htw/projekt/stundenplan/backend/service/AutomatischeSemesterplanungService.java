@@ -325,6 +325,9 @@ public class AutomatischeSemesterplanungService {
             // Modul zum Vorschlag hinzufügen.
             semesterModule.add(modul);
 
+            // Neue Zuordnung sofort für die nächste Prüfung bereitstellen.
+            plan.put(semesterNr, semesterModule);
+
             neueModulIds.add(modul.getId());
 
             // Freie LP nach jeder Modulzuordnung aktualisieren.
@@ -332,11 +335,6 @@ public class AutomatischeSemesterplanungService {
 
             // Eingeplantes Modul aus der Liste offener Module entfernen.
             iterator.remove();
-        }
-
-        // Ein neues Semester nur anlegen, wenn Module eingeplant wurden.
-        if (!semesterModule.isEmpty()) {
-            plan.put(semesterNr, semesterModule);
         }
     }
 
@@ -359,7 +357,10 @@ public class AutomatischeSemesterplanungService {
 
         // Module früherer regulärer Fachsemester bevorzugen.
         offeneModule.sort(
-            Comparator.comparing(Modul::getSemester)
+            Comparator.comparing(
+                (Modul modul) -> voraussetzungsService.istAbschlusskolloquium(modul)
+            )
+            .thenComparing(Modul::getSemester)
             .thenComparing(Modul::getNummer)
             .thenComparing(Modul::getId)
         );
