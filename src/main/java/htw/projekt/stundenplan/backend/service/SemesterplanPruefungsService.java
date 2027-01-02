@@ -28,7 +28,7 @@ public class SemesterplanPruefungsService {
     }
 
     // Ermittelt das reguläre Angebotssemester eines Moduls.
-    Angebotssemester ermittleAngebotssemester(Modul modul) {
+    static Angebotssemester ermittleAngebotssemester(Modul modul) {
 
         // Angaben aus der Adminverwaltung haben Vorrang.
         if (modul.getAngebotssemester() != null) {
@@ -76,7 +76,7 @@ public class SemesterplanPruefungsService {
     }
 
     // Prüft, ob das Modul im vorgesehenen Semester angeboten wird.
-    boolean passtZumAngebotssemester(Angebotssemester angebot, String zeitraum) {
+    static boolean passtZumAngebotssemester(Angebotssemester angebot, String zeitraum) {
         if (angebot == null || angebot == Angebotssemester.BEIDE) {
             return true;
         }

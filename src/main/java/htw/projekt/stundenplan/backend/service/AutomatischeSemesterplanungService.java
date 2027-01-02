@@ -297,10 +297,10 @@ public class AutomatischeSemesterplanungService {
             }
 
             // Reguläres Angebotssemester ermitteln.
-            Angebotssemester angebot = pruefungsService.ermittleAngebotssemester(modul);
+            Angebotssemester angebot = SemesterplanPruefungsService.ermittleAngebotssemester(modul);
 
             // Modul nur in einem geeigneten Semester einplanen.
-            if (!pruefungsService.passtZumAngebotssemester(angebot, zeitraum)) {
+            if (!SemesterplanPruefungsService.passtZumAngebotssemester(angebot, zeitraum)) {
                 continue;
             }
 
