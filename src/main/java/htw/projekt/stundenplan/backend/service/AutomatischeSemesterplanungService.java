@@ -11,12 +11,14 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 
+import htw.projekt.stundenplan.backend.dto.dashboard.DashboardModule.Voraussetzung;
 import htw.projekt.stundenplan.backend.dto.semesterplan.SemesterplanPlanungshinweis;
 import htw.projekt.stundenplan.backend.entity.Angebotssemester;
 import htw.projekt.stundenplan.backend.entity.Benutzerkonto;
 import htw.projekt.stundenplan.backend.entity.Modul;
 import htw.projekt.stundenplan.backend.service.AutomatischerPlanungsvorschlag.Abschlussprognose;
 import htw.projekt.stundenplan.backend.service.AutomatischerPlanungsvorschlag.NichtEinplanbaresModul;
+import htw.projekt.stundenplan.backend.service.BelegungsregelService.Planungsregeln;
 import htw.projekt.stundenplan.backend.util.Semesterzeitraum;
 
 import org.springframework.stereotype.Service;
@@ -24,14 +26,18 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class AutomatischeSemesterplanungService {
+    private static final int MAX_PLANUNGSSEMESTER = 120;            // Sicherheitsgrenze für die automatische Semesterplanung.
+
     private final PlanungsgrundlageService planungsgrundlageService;
     private final SemesterplanPruefungsService pruefungsService;
+    private final SemesterplanVoraussetzungsService voraussetzungsService;
 
     public AutomatischeSemesterplanungService(PlanungsgrundlageService planungsgrundlageService,
-        SemesterplanPruefungsService pruefungsService
+        SemesterplanPruefungsService pruefungsService, SemesterplanVoraussetzungsService voraussetzungsService
     ){
         this.planungsgrundlageService = planungsgrundlageService;
         this.pruefungsService = pruefungsService;
+        this.voraussetzungsService = voraussetzungsService;
     }
 
     // Erstellt einen individuellen Planungsvorschlag ohne Speicherung.
@@ -68,6 +74,12 @@ public class AutomatischeSemesterplanungService {
     ){
 
         int maximaleLp = konfiguration.maximaleLp();
+
+        // Regeln der persönlichen Studienordnung einmalig laden.
+        Planungsregeln regeln =
+        voraussetzungsService.ladePlanungsregeln(
+            grundlage.studienordnungId()
+        );
 
         // Aktuelles persönliches Semester bestimmen.
         int planungsstart = Semesterzeitraum.aktuellesSemester(
@@ -107,7 +119,8 @@ public class AutomatischeSemesterplanungService {
             plan,
             planungsstart,
             maximaleLp,
-            neueModulIds
+            neueModulIds,
+            regeln
         );
 
         // Notwendige Lückensemester ergänzen.
@@ -125,7 +138,28 @@ public class AutomatischeSemesterplanungService {
         ermittleNichtEinplanbareModule(
             grundlage,
             neueModulIds,
-            maximaleLp
+            maximaleLp,
+            plan,
+            planungsstart,
+            regeln
+        );
+
+        // Den endgültigen Vorschlag mit denselben Regeln prüfen.
+        Map<Long, List<Voraussetzung>> voraussetzungen = voraussetzungsService
+        .ermittlePlanungsvoraussetzungenAusPlan(
+            grundlage.studienbeginn(),
+            grundlage.bestandeneModule(),
+            plan,
+            regeln
+        );
+
+        // Fehlende Voraussetzungen und Angebotsprobleme ausgeben.
+        planungshinweise.addAll(
+            pruefungsService.ermittlePlanungshinweiseAusPlan(
+                grundlage.studienbeginn(),
+                plan,
+                voraussetzungen
+            )
         );
 
         // Voraussichtliche Studiendauer berechnen.
@@ -134,7 +168,7 @@ public class AutomatischeSemesterplanungService {
             plan,
             bestandeneModulIds,
             nichtEinplanbareModule,
-            vergangenheitsHinweise
+            planungshinweise
         );
 
         // Planungshinweise chronologisch sortieren.
@@ -231,7 +265,9 @@ public class AutomatischeSemesterplanungService {
         int maximaleLp,
         Map<Integer, List<Modul>> plan,
         List<Modul> offeneModule,
-        Set<Long> neueModulIds
+        Set<Long> neueModulIds,
+        List<Modul> bestandeneModule,
+        Planungsregeln regeln
     ) {
         List<Modul> semesterModule = plan.getOrDefault(
             semesterNr, new ArrayList<>()
@@ -261,15 +297,36 @@ public class AutomatischeSemesterplanungService {
             }
 
             // Reguläres Angebotssemester ermitteln.
-            Angebotssemester angebot = pruefungsService.ermittleAngebotssemester(modul);
+            Angebotssemester angebot = SemesterplanPruefungsService.ermittleAngebotssemester(modul);
 
             // Modul nur in einem geeigneten Semester einplanen.
-            if (!pruefungsService.passtZumAngebotssemester(angebot, zeitraum)) {
+            if (!SemesterplanPruefungsService.passtZumAngebotssemester(angebot, zeitraum)) {
                 continue;
             }
 
-            // Modul zum Vorschlag hinzufügen.
-            semesterModule.add(modul);
+            // NV und LP-Voraussetzungen müssen voraussichtlich erfüllt sein.
+            List<Voraussetzung> voraussetzungen =
+            voraussetzungsService.pruefeModulImSemester(
+                modul,
+                studienbeginn,
+                semesterNr,
+                bestandeneModule,
+                plan,
+                regeln
+            );
+
+            // Bei fehlenden notwendigen Voraussetzungen das Modul zurückstellen.
+            if (!voraussetzungsService.ermittleFehlendeNotwendigeVoraussetzungen
+                (voraussetzungen).isEmpty()
+            ){
+                continue;
+            }
+
+            // Modul in der passenden Reihenfolge hinzufügen.
+            fuegeModulZumSemesterHinzu(modul, semesterModule);
+
+            // Neue Zuordnung sofort für die nächste Prüfung bereitstellen.
+            plan.put(semesterNr, semesterModule);
 
             neueModulIds.add(modul.getId());
 
@@ -279,11 +336,24 @@ public class AutomatischeSemesterplanungService {
             // Eingeplantes Modul aus der Liste offener Module entfernen.
             iterator.remove();
         }
+    }
 
-        // Ein neues Semester nur anlegen, wenn Module eingeplant wurden.
-        if (!semesterModule.isEmpty()) {
-            plan.put(semesterNr, semesterModule);
+    // Fügt die Bachelorarbeit vor einem bereits geplanten Kolloquium ein.
+    private void fuegeModulZumSemesterHinzu(
+        Modul modul,
+        List<Modul> semesterModule
+    ){
+        for (int i = 0; i < semesterModule.size(); i++) {
+            if (voraussetzungsService.istPassendesAbschlusspaar(
+                modul,semesterModule.get(i))
+            ){
+                semesterModule.add(i, modul);
+                return;
+            }
         }
+
+        // Andere Module am Ende hinzufügen.
+        semesterModule.add(modul);
     }
 
     // Verteilt offene Module chronologisch auf persönliche Semester.
@@ -292,7 +362,8 @@ public class AutomatischeSemesterplanungService {
         Map<Integer, List<Modul>> plan,
         int planungsstart,
         int maximaleLp,
-        Set<Long> neueModulIds
+        Set<Long> neueModulIds,
+        Planungsregeln regeln
     ){
         // Module oberhalb der LP-Obergrenze können nicht eingeplant werden.
         List<Modul> offeneModule = new ArrayList<>(
@@ -304,20 +375,42 @@ public class AutomatischeSemesterplanungService {
 
         // Module früherer regulärer Fachsemester bevorzugen.
         offeneModule.sort(
-            Comparator.comparing(Modul::getSemester)
+            Comparator.comparing(
+                (Modul modul) -> voraussetzungsService.istAbschlusskolloquium(modul)
+            )
+            .thenComparing(Modul::getSemester)
             .thenComparing(Modul::getNummer)
             .thenComparing(Modul::getId)
         );
 
-        // Begrenzt die Anzahl der Planungsversuche.
-        int maximaleVersuche = 2 * (offeneModule.size() + plan.size() + 1);
+        // Spät eingeplante Voraussetzungen aus dem bisherigen Plan beachten.
+        int letztesGespeichertesSemester = plan.entrySet()
+        .stream()
+        .filter(semester -> !semester.getValue().isEmpty())
+        .mapToInt(Map.Entry::getKey)
+        .max()
+        .orElse(planungsstart - 1);
 
-        // Beginnt im aktuellen Semester und plant chronologisch weiter.
+        long wartezeit = Math.max(
+            0L,
+            (long) letztesGespeichertesSemester - planungsstart + 1
+        );
+
+        int maximaleVersuche = (int) Math.min(
+            MAX_PLANUNGSSEMESTER,
+            wartezeit + 2L * (offeneModule.size() + 1)
+        );
+
+        int semesterOhneFortschritt = 0;
+
+        // Semester chronologisch überprüfen.
         for (int versuch = 0;
             versuch < maximaleVersuche && !offeneModule.isEmpty();
             versuch++
-        ){
+        ) {
             int semesterNr = planungsstart + versuch;
+
+            int vorher = offeneModule.size();
 
             planeSemester(
                 grundlage.studienbeginn(),
@@ -325,8 +418,22 @@ public class AutomatischeSemesterplanungService {
                 maximaleLp,
                 plan,
                 offeneModule,
-                neueModulIds
+                neueModulIds,
+                grundlage.bestandeneModule(),
+                regeln
             );
+
+            // Erst nach dem letzten vorhandenen Semester abbrechen.
+            if (semesterNr <= letztesGespeichertesSemester || offeneModule.size() < vorher) {
+                semesterOhneFortschritt = 0;
+            } else {
+                semesterOhneFortschritt++;
+            }
+
+            // Beide Angebotssemester ohne Fortschritt geprüft.
+            if (semesterOhneFortschritt >= 2) {
+                break;
+            }
         }
     }
 
@@ -364,9 +471,19 @@ public class AutomatischeSemesterplanungService {
     private List<NichtEinplanbaresModul> ermittleNichtEinplanbareModule(
         Planungsgrundlage grundlage,
         Set<Long> neueModulIds,
-        int maximaleLp
+        int maximaleLp,
+        Map<Integer, List<Modul>> plan,
+        int planungsstart,
+        Planungsregeln regeln
     ){
         List<NichtEinplanbaresModul> nichtEinplanbareModule = new ArrayList<>();
+
+        // Prüft fehlende Regeln am Ende des Planungszeitraums.
+        int pruefsemester = planungsstart + MAX_PLANUNGSSEMESTER;
+
+        Map<Integer, List<Modul>> planBisHorizont = new TreeMap<>(plan);
+
+        planBisHorizont.keySet().removeIf(nr -> nr >= pruefsemester);
 
         for (Modul modul : grundlage.offeneModule()) {
 
@@ -375,25 +492,57 @@ public class AutomatischeSemesterplanungService {
                 continue;
             }
 
-            String begruendung;
+            List<String> gruende = new ArrayList<>();
 
-            // Das Modul überschreitet allein bereits die LP-Obergrenze.
+            // Modul überschreitet allein bereits die LP-Obergrenze.
             if (modul.getEcts() > maximaleLp) {
-                begruendung = "Das Modul benötigt "
-                + modul.getEcts()
-                + " LP und überschreitet die gewählte "
-                + "LP-Obergrenze von "
-                + maximaleLp
-                + " LP.";
-            } else {
-                begruendung = "Innerhalb des Planungszeitraums war "
-                + "kein geeignetes Semester mit ausreichender "
-                + "LP-Kapazität verfügbar.";
+
+                gruende.add(
+                    "Das Modul benötigt "
+                    + modul.getEcts()
+                    + " LP und überschreitet die LP-Obergrenze von "
+                    + maximaleLp + " LP."
+                );
+            }
+
+            // Voraussetzungen anhand aller bisherigen Planungen prüfen.
+            List<Voraussetzung> voraussetzungen =
+            voraussetzungsService.pruefeModulImSemester(
+                modul,
+                grundlage.studienbeginn(),
+                pruefsemester,
+                grundlage.bestandeneModule(),
+                planBisHorizont,
+                regeln
+            );
+
+            // Fehlende notwendige Voraussetzungen als Gründe übernehmen.
+            for (Voraussetzung v : voraussetzungsService
+                .ermittleFehlendeNotwendigeVoraussetzungen(voraussetzungen)
+            ){
+
+                gruende.add(
+                    voraussetzungsService.erstelleHinweis(
+                        modul.getId(),
+                        pruefsemester,
+                        v
+                    ).begruendung()
+                );
+            }
+
+            // Allgemeine Begründung, falls kein spezifischer Grund vorliegt.
+            if (gruende.isEmpty()) {
+
+                gruende.add(
+                    "Innerhalb des Planungszeitraums war kein "
+                    + "geeignetes Semester mit ausreichender "
+                    + "LP-Kapazität verfügbar."
+                );
             }
 
             nichtEinplanbareModule.add(
                 new NichtEinplanbaresModul(
-                    modul, List.of(begruendung)
+                    modul, gruende
                 )
             );
         }
@@ -445,7 +594,7 @@ public class AutomatischeSemesterplanungService {
         Map<Integer, List<Modul>> plan,
         Set<Long> bestandeneModulIds,
         List<NichtEinplanbaresModul> nichtEinplanbareModule,
-        List<SemesterplanPlanungshinweis> vergangenheitsHinweise
+        List<SemesterplanPlanungshinweis> planungshinweise
     ){
 
         // Ermittelt das letzte Semester mit eingeplanten Modulen.
@@ -477,11 +626,17 @@ public class AutomatischeSemesterplanungService {
 
         Integer voraussichtlicheStudiendauer = null;
 
-        // Eine Studiendauer nur berechnen, wenn alle offenen Module
-        // zeitlich eingeplant werden konnten.
-        if (!bereitsAbgeschlossen && nichtEinplanbareModule.isEmpty()
-            && vergangenheitsHinweise.isEmpty()
-        ){
+        // Notwendige Konflikte machen die Abschlussprognose unsicher.
+        boolean hatBlockierendeHinweise = planungshinweise.stream()
+        .anyMatch(h -> Set.of(
+            "NV",
+            "LP",
+            "ANGEBOTSSEMESTER",
+            "VERGANGENES_SEMESTER"
+        ).contains(h.typ()));
+
+        // Studiendauer nur bei vollständig möglicher Planung berechnen.
+        if (!bereitsAbgeschlossen && nichtEinplanbareModule.isEmpty() && !hatBlockierendeHinweise) {
             voraussichtlicheStudiendauer = letztesOffenesSemester;
         }
 

@@ -1,7 +1,6 @@
 package htw.projekt.stundenplan.backend.service;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -16,10 +15,14 @@ import org.springframework.stereotype.Service;
 import htw.projekt.stundenplan.backend.dto.dashboard.DashboardModule.Voraussetzung;
 import htw.projekt.stundenplan.backend.dto.semesterplan.SemesterplanSaveRequest;
 import htw.projekt.stundenplan.backend.dto.semesterplan.SemesterplanVoraussetzungshinweis;
+import htw.projekt.stundenplan.backend.entity.Angebotssemester;
 import htw.projekt.stundenplan.backend.entity.Benutzerkonto;
 import htw.projekt.stundenplan.backend.entity.Modul;
 import htw.projekt.stundenplan.backend.repository.FortschrittRepository;
 import htw.projekt.stundenplan.backend.repository.ModulRepository;
+import htw.projekt.stundenplan.backend.service.BelegungsregelService.Planungsregeln;
+import htw.projekt.stundenplan.backend.util.Semesterzeitraum;
+
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -126,6 +129,166 @@ public class SemesterplanVoraussetzungsService {
         return ermittlePlanungsvoraussetzungenAusPlan(user, ladeGeplanteModule(user, request));
     }
 
+    // Ermittelt tatsächliche und früher eingeplante Module ohne Doppelzählung.
+    List<Modul> ermittleVoraussichtlichBestandeneModule(
+        List<Modul> bestandeneModule,
+        Map<Integer, List<Modul>> plan,
+        int semesterNr
+    ){
+        Map<Long, Modul> voraussichtlichBestanden = new LinkedHashMap<>();
+
+        // Tatsächlich bestandene Module berücksichtigen.
+        for (Modul modul : bestandeneModule) {
+            voraussichtlichBestanden.put(
+                modul.getId(), modul
+            );
+        }
+
+        // Ausschließlich früher eingeplante Module berücksichtigen.
+        for (var semester : plan.entrySet()) {
+
+            if (semester.getKey() >= semesterNr) {
+                continue;
+            }
+
+            for (Modul modul : semester.getValue()) {
+                voraussichtlichBestanden.putIfAbsent(
+                    modul.getId(), modul
+                );
+            }
+        }
+
+        return List.copyOf(
+            voraussichtlichBestanden.values()
+        );
+    }
+
+    // Lädt die Regeln für eine vollständige Planung nur einmal.
+    Planungsregeln ladePlanungsregeln(Long studienordnungId) {
+        return belegungsregelService.ladePlanungsregeln(studienordnungId);
+    }
+
+    // Erkennt die Abschlusskolloquien beider Studienordnungen.
+    boolean istAbschlusskolloquium(Modul modul) {
+        String stupo = modul.getStudienordnung().getKennung();
+
+        return ("08/24".equals(stupo) && "B65".equals(modul.getNummer()))
+        || ("17/14".equals(stupo) && "B63".equals(modul.getNummer()));
+    }
+
+    // Erkennt das zur jeweiligen Studienordnung gehörende Abschlusspaar.
+    boolean istPassendesAbschlusspaar(
+        Modul arbeit,
+        Modul kolloquium
+    ) {
+        if (!istAbschlusskolloquium(kolloquium) || !kolloquium.getStudienordnung().getId()
+            .equals(arbeit.getStudienordnung().getId())
+        ){
+            return false;
+        }
+
+        String stupo = kolloquium.getStudienordnung().getKennung();
+
+        return ("08/24".equals(stupo) && "B66".equals(arbeit.getNummer()))
+        || ("17/14".equals(stupo) && "B64".equals(arbeit.getNummer()));
+    }
+
+    // Berücksichtigt eine zulässige Bachelorarbeit im selben Semester.
+    private List<Modul> ergaenzeBachelorarbeitImSelbenSemester(
+        Modul modul,
+        String studienbeginn,
+        int semesterNr,
+        List<Modul> voraussichtlichBestanden,
+        Map<Integer, List<Modul>> plan,
+        Planungsregeln regeln
+    ) {
+        // Sonderregel gilt ausschließlich für Abschlusskolloquien.
+        if (!istAbschlusskolloquium(modul)) {
+            return voraussichtlichBestanden;
+        }
+
+        for (Modul arbeit : plan.getOrDefault(semesterNr, List.of())) {
+
+            // Nur das passende Abschlusspaar berücksichtigen.
+            if (!istPassendesAbschlusspaar(arbeit, modul)) {
+                continue;
+            }
+
+            // Bereits bestandene Bachelorarbeit nicht erneut zählen.
+            if (voraussichtlichBestanden.stream()
+                .anyMatch(m ->m.getId().equals(arbeit.getId()))
+            ){
+                continue;
+            }
+
+            // Angebotssemester der Bachelorarbeit überprüfen.
+            String zeitraum = Semesterzeitraum.berechnen(
+                studienbeginn,
+                semesterNr
+            );
+
+            Angebotssemester angebot = SemesterplanPruefungsService.ermittleAngebotssemester(arbeit);
+
+            if (!SemesterplanPruefungsService.passtZumAngebotssemester(angebot, zeitraum)) {
+                continue;
+            }
+
+            // Zuerst Voraussetzungen der Bachelorarbeit prüfen.
+            List<Voraussetzung> voraussetzungenArbeit = belegungsregelService
+            .wertePlanungsVoraussetzungenAus(
+                arbeit,
+                voraussichtlichBestanden,
+                regeln
+            );
+
+            // Bachelorarbeit nur bei erfüllten NV und LP berücksichtigen.
+            if (!ermittleFehlendeNotwendigeVoraussetzungen(voraussetzungenArbeit).isEmpty()) {
+                continue;
+            }
+
+            List<Modul> erweitert =new ArrayList<>(voraussichtlichBestanden);
+
+            // Bachelorarbeit für das anschließende Kolloquium berücksichtigen.
+            erweitert.add(arbeit);
+
+            return erweitert;
+        }
+        return voraussichtlichBestanden;
+    }
+
+    // Prüft ein Modul zu Beginn seines vorgesehenen Semesters.
+    List<Voraussetzung> pruefeModulImSemester(
+        Modul modul,
+        String studienbeginn,
+        int semesterNr,
+        List<Modul> bestandeneModule,
+        Map<Integer, List<Modul>> plan,
+        Planungsregeln regeln
+    ){
+        List<Modul> voraussichtlichBestanden =
+        ermittleVoraussichtlichBestandeneModule(
+            bestandeneModule,
+            plan,
+            semesterNr
+        );
+
+        // Sonderregel für Bachelorarbeit und Abschlusskolloquium anwenden.
+        voraussichtlichBestanden = ergaenzeBachelorarbeitImSelbenSemester(
+            modul,
+            studienbeginn,
+            semesterNr,
+            voraussichtlichBestanden,
+            plan,
+            regeln
+        );
+
+        return belegungsregelService.wertePlanungsVoraussetzungenAus(
+            modul,
+            voraussichtlichBestanden,
+            regeln
+        );
+    }
+
     // Prüft die Voraussetzungen eines bereits aufbereiteten Semesterplans.
     Map<Long, List<Voraussetzung>> ermittlePlanungsvoraussetzungenAusPlan(
         Benutzerkonto user,
@@ -137,61 +300,69 @@ public class SemesterplanVoraussetzungsService {
             fortschrittRepository.findAllForUser(user.getId())
         );
 
-        Map<Long, Modul> voraussichtlichBestanden = new LinkedHashMap<>();
+        return ermittlePlanungsvoraussetzungenAusPlan(
+        user.getStudienjahrgang(),
+        bestandeneModule,
+        plan,
+        ladePlanungsregeln(
+            user.getStudienordnung().getId()
+        )
+        );
+    }
 
-        for (Modul modul : bestandeneModule) {
+    // Gemeinsame Prüfung für gespeicherte Pläne und neue Vorschläge.
+    Map<Long, List<Voraussetzung>> ermittlePlanungsvoraussetzungenAusPlan(
+        String studienbeginn,
+        List<Modul> bestandeneModule,
+        Map<Integer, List<Modul>> plan,
+        Planungsregeln regeln
+    ){
+        Set<Long> bestandeneIds = bestandeneModule.stream()
+        .map(Modul::getId)
+        .collect(Collectors.toSet());
 
-            voraussichtlichBestanden.put(
-                modul.getId(),
-                modul
-            );
-        }
+        Map<Long, List<Voraussetzung>> ergebnis = new LinkedHashMap<>();
 
-        Set<Long> tatsaechlichBestandeneIds = new HashSet<>(voraussichtlichBestanden.keySet());
+        // Semester chronologisch prüfen.
+        for (var semester : new TreeMap<>(plan).entrySet()) {
 
-        List<Modul> zuPruefendeModule = new ArrayList<>();
-
-        Map<Long, List<Modul>> bestandeneModuleNachModul = new HashMap<>();
-
-        // Semester chronologisch überprüfen.
-        for (List<Modul> semesterModule : plan.values()) {
-
-            for (Modul modul : semesterModule) {
+            for (Modul modul : semester.getValue()) {
 
                 // Tatsächlich bestandene Module nicht erneut prüfen.
-                if (tatsaechlichBestandeneIds.contains(modul.getId())) {
+                if (bestandeneIds.contains(modul.getId())) {
                     continue;
                 }
 
-                zuPruefendeModule.add(modul);
-
-                bestandeneModuleNachModul.put(
+                ergebnis.put(
                     modul.getId(),
-                    List.copyOf(voraussichtlichBestanden.values())
-                );
-            }
-
-            // Erst nach Prüfung des gesamten Semesters werden dessen
-            // Module für spätere Semester als bestanden berücksichtigt.
-            for (Modul modul : semesterModule) {
-
-                voraussichtlichBestanden.putIfAbsent(
-                    modul.getId(),
-                    modul
+                    pruefeModulImSemester(
+                        modul,
+                        studienbeginn,
+                        semester.getKey(),
+                        bestandeneModule,
+                        plan,
+                        regeln
+                    )
                 );
             }
         }
+        return ergebnis;
+    }
 
-        return belegungsregelService.ermittlePlanungsVoraussetzungen(
-            user,
-            zuPruefendeModule,
-            bestandeneModuleNachModul
-        );
-
+    // Ermittelt fehlende Voraussetzungen, die eine Einplanung verhindern.
+    List<Voraussetzung> ermittleFehlendeNotwendigeVoraussetzungen(
+        List<Voraussetzung> voraussetzungen
+    ) {
+        return voraussetzungen.stream()
+        .filter(v ->!v.erfuellt() && ("NV".equals(v.typ())
+                || v.erforderlicheLp() != null
+            )
+        )
+        .toList();
     }
 
     // Erstellt einen verständlichen Hinweis zur fehlenden Voraussetzung.
-    private SemesterplanVoraussetzungshinweis erstelleHinweis(Long modulId, Integer semesterNr, Voraussetzung voraussetzung){
+    SemesterplanVoraussetzungshinweis erstelleHinweis(Long modulId, Integer semesterNr, Voraussetzung voraussetzung){
         String typ = voraussetzung.typ();
         String begruendung;
 

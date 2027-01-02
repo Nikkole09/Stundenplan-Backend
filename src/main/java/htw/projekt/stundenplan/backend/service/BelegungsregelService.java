@@ -194,45 +194,67 @@ public class BelegungsregelService {
                 );
         }
 
+        // Enthält die einmalig geladenen Regeln einer Studienordnung.
+        record Planungsregeln(
+        Map<Long, List<ModulVoraussetzung>> modulregeln,
+        Map<Long, List<ModulLpVoraussetzung>> lpRegeln
+        ) {
+        }
+
+        // Lädt alle NV-, EV- und LP-Regeln einer Studienordnung.
+        Planungsregeln ladePlanungsregeln(Long studienordnungId) {
+                Map<Long, List<ModulVoraussetzung>> modulregeln = voraussetzungRepository
+                .findAllByStudienordnungId(studienordnungId)
+                .stream()
+                .collect(Collectors.groupingBy(
+                v -> v.getModul().getId()
+                ));
+
+                Map<Long, List<ModulLpVoraussetzung>> lpRegeln = lpRepository
+                .findAllByStudienordnungId(studienordnungId)
+                .stream()
+                .collect(Collectors.groupingBy(
+                v -> v.getModul().getId()
+                ));
+
+                return new Planungsregeln(modulregeln, lpRegeln);
+        }
+
+        // Prüft ein Modul mit den bereits geladenen Regeln.
+        List<Voraussetzung> wertePlanungsVoraussetzungenAus(
+                Modul modul,
+                List<Modul> bestandeneModule,
+                Planungsregeln regeln
+        ){
+                return werteVoraussetzungenAus(
+                        modul,
+                        bestandeneModule,
+                        regeln.modulregeln().getOrDefault(
+                        modul.getId(), List.of()
+                        ),
+                        regeln.lpRegeln().getOrDefault(
+                        modul.getId(), List.of()
+                        )
+                );
+        }
+
         // Lädt und verarbeitet die Regeln einer Studienordnung gemeinsam.
         private Map<Long, List<Voraussetzung>> ermittleVoraussetzungenGebundelt(
                 Benutzerkonto user,
                 List<Modul> module,
-                Function<Modul, List<Modul>> bestandeneModuleFuerModul)
-        {
-                Long studienordnungId =
-                user.getStudienordnung().getId();
-
-                // NV und EV nach Modul-ID gruppieren.
-                Map<Long, List<ModulVoraussetzung>> voraussetzungenNachModul =
-                voraussetzungRepository
-                .findAllByStudienordnungId(studienordnungId)
-                .stream()
-                .collect(Collectors.groupingBy(
-                        v -> v.getModul().getId()
-                ));
-
-                // LP-Regeln nach Modul-ID gruppieren.
-                Map<Long, List<ModulLpVoraussetzung>> lpNachModul =
-                lpRepository
-                .findAllByStudienordnungId(studienordnungId)
-                .stream()
-                .collect(Collectors.groupingBy(
-                        v -> v.getModul().getId()
-                ));
+                Function<Modul, List<Modul>> bestandeneModuleFuerModul
+        ){
+                Planungsregeln regeln = ladePlanungsregeln(
+                        user.getStudienordnung().getId()
+                );
 
                 return module.stream()
                 .collect(Collectors.toMap(
                         Modul::getId,
-                        modul -> werteVoraussetzungenAus(
+                        modul -> wertePlanungsVoraussetzungenAus(
                                 modul,
                                 bestandeneModuleFuerModul.apply(modul),
-                                voraussetzungenNachModul.getOrDefault(
-                                        modul.getId(), List.of()
-                                ),
-                                lpNachModul.getOrDefault(
-                                        modul.getId(), List.of()
-                                )
+                                regeln
                         )
                 ));
         }

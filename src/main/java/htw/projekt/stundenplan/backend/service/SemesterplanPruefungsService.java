@@ -28,7 +28,7 @@ public class SemesterplanPruefungsService {
     }
 
     // Ermittelt das reguläre Angebotssemester eines Moduls.
-    Angebotssemester ermittleAngebotssemester(Modul modul) {
+    static Angebotssemester ermittleAngebotssemester(Modul modul) {
 
         // Angaben aus der Adminverwaltung haben Vorrang.
         if (modul.getAngebotssemester() != null) {
@@ -76,7 +76,7 @@ public class SemesterplanPruefungsService {
     }
 
     // Prüft, ob das Modul im vorgesehenen Semester angeboten wird.
-    boolean passtZumAngebotssemester(Angebotssemester angebot, String zeitraum) {
+    static boolean passtZumAngebotssemester(Angebotssemester angebot, String zeitraum) {
         if (angebot == null || angebot == Angebotssemester.BEIDE) {
             return true;
         }
@@ -87,7 +87,7 @@ public class SemesterplanPruefungsService {
 
     // Ermittelt Hinweise bei unpassenden Angebotssemestern.
     private List<SemesterplanPlanungshinweis> ermittleAngebotshinweise(
-        Benutzerkonto user,
+        String studienbeginn,
         Map<Integer, List<Modul>> plan,
         Set<Long> zuPruefendeModulIds
     ){
@@ -109,7 +109,7 @@ public class SemesterplanPruefungsService {
                 }
 
                 String zeitraum = Semesterzeitraum.berechnen(
-                    user.getStudienjahrgang(),
+                    studienbeginn,
                     semester.getKey()
                 );
 
@@ -161,45 +161,19 @@ public class SemesterplanPruefungsService {
         Benutzerkonto user,
         SemesterplanSaveRequest request
     ){
-
-        Map<Integer, List<Modul>> plan = voraussetzungsService.ladeGeplanteModule(user, request);
+        Map<Integer, List<Modul>> plan =
+        voraussetzungsService.ladeGeplanteModule(
+            user, request
+        );
 
         Map<Long, List<Voraussetzung>> voraussetzungen = voraussetzungsService
         .ermittlePlanungsvoraussetzungenAusPlan(user, plan);
 
-        List<SemesterplanVoraussetzungshinweis> voraussetzungshinweise =
-        voraussetzungsService.erstelleHinweiseAusPlan(plan, voraussetzungen);
-
-        List<SemesterplanPlanungshinweis> hinweise = new ArrayList<>();
-
-        // Übernimmt fehlende NV, EV und LP-Voraussetzungen aus T5.
-        for (SemesterplanVoraussetzungshinweis hinweis : voraussetzungshinweise) {
-            hinweise.add(
-                new SemesterplanPlanungshinweis(
-                    hinweis.modulId(),
-                    hinweis.semesterNr(),
-                    hinweis.typ(),
-                    hinweis.begruendung(),
-                    hinweis.erforderlicheLp(),
-                    hinweis.erreichteLp(),
-                    hinweis.fehlendeLp()
-                )
-            );
-        }
-
-        // Ergänzt Konflikte aufgrund unpassender Angebotssemester.
-        hinweise.addAll(
-            ermittleAngebotshinweise(
-                user,
-                plan,
-                voraussetzungen.keySet()
-            )
-        );
-
-        hinweise.sort(
-            Comparator.comparing(
-                SemesterplanPlanungshinweis::semesterNr
-            )
+        List<SemesterplanPlanungshinweis> hinweise =
+        ermittlePlanungshinweiseAusPlan(
+            user.getStudienjahrgang(),
+            plan,
+            voraussetzungen
         );
 
         int anzahlKonflikte = hinweise.size();
@@ -222,5 +196,51 @@ public class SemesterplanPruefungsService {
             hatKonflikte,
             zusammenfassung
         );
+    }
+
+    // Erstellt gemeinsame Hinweise für manuelle und automatische Semesterpläne.
+    List<SemesterplanPlanungshinweis> ermittlePlanungshinweiseAusPlan(
+        String studienbeginn,
+        Map<Integer, List<Modul>> plan,
+        Map<Long, List<Voraussetzung>> voraussetzungen
+    ){
+        List<SemesterplanVoraussetzungshinweis> voraussetzungshinweise =
+        voraussetzungsService.erstelleHinweiseAusPlan(
+            plan, voraussetzungen
+        );
+
+        List<SemesterplanPlanungshinweis> hinweise = new ArrayList<>();
+
+        // Fehlende NV, EV und LP-Voraussetzungen übernehmen.
+        for (SemesterplanVoraussetzungshinweis hinweis : voraussetzungshinweise) {
+
+            hinweise.add(
+                new SemesterplanPlanungshinweis(
+                    hinweis.modulId(),
+                    hinweis.semesterNr(),
+                    hinweis.typ(),
+                    hinweis.begruendung(),
+                    hinweis.erforderlicheLp(),
+                    hinweis.erreichteLp(),
+                    hinweis.fehlendeLp()
+                )
+            );
+        }
+
+        // Unpassende Angebotssemester berücksichtigen.
+        hinweise.addAll(
+            ermittleAngebotshinweise(
+                studienbeginn,
+                plan,
+                voraussetzungen.keySet()
+            )
+        );
+
+        hinweise.sort(
+            Comparator.comparing(
+                SemesterplanPlanungshinweis::semesterNr
+            )
+        );
+        return hinweise;
     }
 }
