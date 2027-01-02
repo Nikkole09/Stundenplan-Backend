@@ -15,11 +15,13 @@ import org.springframework.stereotype.Service;
 import htw.projekt.stundenplan.backend.dto.dashboard.DashboardModule.Voraussetzung;
 import htw.projekt.stundenplan.backend.dto.semesterplan.SemesterplanSaveRequest;
 import htw.projekt.stundenplan.backend.dto.semesterplan.SemesterplanVoraussetzungshinweis;
+import htw.projekt.stundenplan.backend.entity.Angebotssemester;
 import htw.projekt.stundenplan.backend.entity.Benutzerkonto;
 import htw.projekt.stundenplan.backend.entity.Modul;
 import htw.projekt.stundenplan.backend.repository.FortschrittRepository;
 import htw.projekt.stundenplan.backend.repository.ModulRepository;
 import htw.projekt.stundenplan.backend.service.BelegungsregelService.Planungsregeln;
+import htw.projekt.stundenplan.backend.util.Semesterzeitraum;
 
 import org.springframework.transaction.annotation.Transactional;
 
@@ -191,6 +193,69 @@ public class SemesterplanVoraussetzungsService {
         || ("17/14".equals(stupo) && "B64".equals(arbeit.getNummer()));
     }
 
+    // Berücksichtigt eine zulässige Bachelorarbeit im selben Semester.
+    private List<Modul> ergaenzeBachelorarbeitImSelbenSemester(
+        Modul modul,
+        String studienbeginn,
+        int semesterNr,
+        List<Modul> voraussichtlichBestanden,
+        Map<Integer, List<Modul>> plan,
+        Planungsregeln regeln
+    ) {
+        // Sonderregel gilt ausschließlich für Abschlusskolloquien.
+        if (!istAbschlusskolloquium(modul)) {
+            return voraussichtlichBestanden;
+        }
+
+        for (Modul arbeit : plan.getOrDefault(semesterNr, List.of())) {
+
+            // Nur das passende Abschlusspaar berücksichtigen.
+            if (!istPassendesAbschlusspaar(arbeit, modul)) {
+                continue;
+            }
+
+            // Bereits bestandene Bachelorarbeit nicht erneut zählen.
+            if (voraussichtlichBestanden.stream()
+                .anyMatch(m ->m.getId().equals(arbeit.getId()))
+            ){
+                continue;
+            }
+
+            // Angebotssemester der Bachelorarbeit überprüfen.
+            String zeitraum = Semesterzeitraum.berechnen(
+                studienbeginn,
+                semesterNr
+            );
+
+            Angebotssemester angebot = SemesterplanPruefungsService.ermittleAngebotssemester(arbeit);
+
+            if (!SemesterplanPruefungsService.passtZumAngebotssemester(angebot, zeitraum)) {
+                continue;
+            }
+
+            // Zuerst Voraussetzungen der Bachelorarbeit prüfen.
+            List<Voraussetzung> voraussetzungenArbeit = belegungsregelService
+            .wertePlanungsVoraussetzungenAus(
+                arbeit,
+                voraussichtlichBestanden,
+                regeln
+            );
+
+            // Bachelorarbeit nur bei erfüllten NV und LP berücksichtigen.
+            if (!ermittleFehlendeNotwendigeVoraussetzungen(voraussetzungenArbeit).isEmpty()) {
+                continue;
+            }
+
+            List<Modul> erweitert =new ArrayList<>(voraussichtlichBestanden);
+
+            // Bachelorarbeit für das anschließende Kolloquium berücksichtigen.
+            erweitert.add(arbeit);
+
+            return erweitert;
+        }
+        return voraussichtlichBestanden;
+    }
+
     // Prüft ein Modul zu Beginn seines vorgesehenen Semesters.
     List<Voraussetzung> pruefeModulImSemester(
         Modul modul,
@@ -205,6 +270,16 @@ public class SemesterplanVoraussetzungsService {
             bestandeneModule,
             plan,
             semesterNr
+        );
+
+        // Sonderregel für Bachelorarbeit und Abschlusskolloquium anwenden.
+        voraussichtlichBestanden = ergaenzeBachelorarbeitImSelbenSemester(
+            modul,
+            studienbeginn,
+            semesterNr,
+            voraussichtlichBestanden,
+            plan,
+            regeln
         );
 
         return belegungsregelService.wertePlanungsVoraussetzungenAus(
