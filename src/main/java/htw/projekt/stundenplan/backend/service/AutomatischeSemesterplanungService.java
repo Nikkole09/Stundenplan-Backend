@@ -168,7 +168,7 @@ public class AutomatischeSemesterplanungService {
             plan,
             bestandeneModulIds,
             nichtEinplanbareModule,
-            vergangenheitsHinweise
+            planungshinweise
         );
 
         // Planungshinweise chronologisch sortieren.
@@ -575,7 +575,7 @@ public class AutomatischeSemesterplanungService {
         Map<Integer, List<Modul>> plan,
         Set<Long> bestandeneModulIds,
         List<NichtEinplanbaresModul> nichtEinplanbareModule,
-        List<SemesterplanPlanungshinweis> vergangenheitsHinweise
+        List<SemesterplanPlanungshinweis> planungshinweise
     ){
 
         // Ermittelt das letzte Semester mit eingeplanten Modulen.
@@ -607,11 +607,17 @@ public class AutomatischeSemesterplanungService {
 
         Integer voraussichtlicheStudiendauer = null;
 
-        // Eine Studiendauer nur berechnen, wenn alle offenen Module
-        // zeitlich eingeplant werden konnten.
-        if (!bereitsAbgeschlossen && nichtEinplanbareModule.isEmpty()
-            && vergangenheitsHinweise.isEmpty()
-        ){
+        // Notwendige Konflikte machen die Abschlussprognose unsicher.
+        boolean hatBlockierendeHinweise = planungshinweise.stream()
+        .anyMatch(h -> Set.of(
+            "NV",
+            "LP",
+            "ANGEBOTSSEMESTER",
+            "VERGANGENES_SEMESTER"
+        ).contains(h.typ()));
+
+        // Studiendauer nur bei vollständig möglicher Planung berechnen.
+        if (!bereitsAbgeschlossen && nichtEinplanbareModule.isEmpty() && !hatBlockierendeHinweise) {
             voraussichtlicheStudiendauer = letztesOffenesSemester;
         }
 
