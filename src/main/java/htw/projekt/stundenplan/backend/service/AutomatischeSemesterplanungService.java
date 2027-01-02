@@ -26,6 +26,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class AutomatischeSemesterplanungService {
+    private static final int MAX_PLANUNGSSEMESTER = 120;            // Sicherheitsgrenze für die automatische Semesterplanung.
+
     private final PlanungsgrundlageService planungsgrundlageService;
     private final SemesterplanPruefungsService pruefungsService;
     private final SemesterplanVoraussetzungsService voraussetzungsService;
@@ -359,15 +361,34 @@ public class AutomatischeSemesterplanungService {
             .thenComparing(Modul::getId)
         );
 
-        // Begrenzt die Anzahl der Planungsversuche.
-        int maximaleVersuche = 2 * (offeneModule.size() + plan.size() + 1);
+        // Spät eingeplante Voraussetzungen aus dem bisherigen Plan beachten.
+        int letztesGespeichertesSemester = plan.entrySet()
+        .stream()
+        .filter(semester -> !semester.getValue().isEmpty())
+        .mapToInt(Map.Entry::getKey)
+        .max()
+        .orElse(planungsstart - 1);
 
-        // Beginnt im aktuellen Semester und plant chronologisch weiter.
+        long wartezeit = Math.max(
+            0L,
+            (long) letztesGespeichertesSemester - planungsstart + 1
+        );
+
+        int maximaleVersuche = (int) Math.min(
+            MAX_PLANUNGSSEMESTER,
+            wartezeit + 2L * (offeneModule.size() + 1)
+        );
+
+        int semesterOhneFortschritt = 0;
+
+        // Semester chronologisch überprüfen.
         for (int versuch = 0;
             versuch < maximaleVersuche && !offeneModule.isEmpty();
             versuch++
-        ){
+        ) {
             int semesterNr = planungsstart + versuch;
+
+            int vorher = offeneModule.size();
 
             planeSemester(
                 grundlage.studienbeginn(),
@@ -379,6 +400,18 @@ public class AutomatischeSemesterplanungService {
                 grundlage.bestandeneModule(),
                 regeln
             );
+
+            // Erst nach dem letzten vorhandenen Semester abbrechen.
+            if (semesterNr <= letztesGespeichertesSemester || offeneModule.size() < vorher) {
+                semesterOhneFortschritt = 0;
+            } else {
+                semesterOhneFortschritt++;
+            }
+
+            // Beide Angebotssemester ohne Fortschritt geprüft.
+            if (semesterOhneFortschritt >= 2) {
+                break;
+            }
         }
     }
 
