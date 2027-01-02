@@ -322,8 +322,8 @@ public class AutomatischeSemesterplanungService {
                 continue;
             }
 
-            // Modul zum Vorschlag hinzufügen.
-            semesterModule.add(modul);
+            // Modul in der passenden Reihenfolge hinzufügen.
+            fuegeModulZumSemesterHinzu(modul, semesterModule);
 
             // Neue Zuordnung sofort für die nächste Prüfung bereitstellen.
             plan.put(semesterNr, semesterModule);
@@ -336,6 +336,24 @@ public class AutomatischeSemesterplanungService {
             // Eingeplantes Modul aus der Liste offener Module entfernen.
             iterator.remove();
         }
+    }
+
+    // Fügt die Bachelorarbeit vor einem bereits geplanten Kolloquium ein.
+    private void fuegeModulZumSemesterHinzu(
+        Modul modul,
+        List<Modul> semesterModule
+    ){
+        for (int i = 0; i < semesterModule.size(); i++) {
+            if (voraussetzungsService.istPassendesAbschlusspaar(
+                modul,semesterModule.get(i))
+            ){
+                semesterModule.add(i, modul);
+                return;
+            }
+        }
+
+        // Andere Module am Ende hinzufügen.
+        semesterModule.add(modul);
     }
 
     // Verteilt offene Module chronologisch auf persönliche Semester.
