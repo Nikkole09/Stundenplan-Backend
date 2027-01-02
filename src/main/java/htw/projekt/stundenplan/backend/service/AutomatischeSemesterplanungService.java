@@ -138,7 +138,10 @@ public class AutomatischeSemesterplanungService {
         ermittleNichtEinplanbareModule(
             grundlage,
             neueModulIds,
-            maximaleLp
+            maximaleLp,
+            plan,
+            planungsstart,
+            regeln
         );
 
         // Den endgültigen Vorschlag mit denselben Regeln prüfen.
@@ -449,9 +452,19 @@ public class AutomatischeSemesterplanungService {
     private List<NichtEinplanbaresModul> ermittleNichtEinplanbareModule(
         Planungsgrundlage grundlage,
         Set<Long> neueModulIds,
-        int maximaleLp
+        int maximaleLp,
+        Map<Integer, List<Modul>> plan,
+        int planungsstart,
+        Planungsregeln regeln
     ){
         List<NichtEinplanbaresModul> nichtEinplanbareModule = new ArrayList<>();
+
+        // Prüft fehlende Regeln am Ende des Planungszeitraums.
+        int pruefsemester = planungsstart + MAX_PLANUNGSSEMESTER;
+
+        Map<Integer, List<Modul>> planBisHorizont = new TreeMap<>(plan);
+
+        planBisHorizont.keySet().removeIf(nr -> nr >= pruefsemester);
 
         for (Modul modul : grundlage.offeneModule()) {
 
@@ -460,25 +473,57 @@ public class AutomatischeSemesterplanungService {
                 continue;
             }
 
-            String begruendung;
+            List<String> gruende = new ArrayList<>();
 
-            // Das Modul überschreitet allein bereits die LP-Obergrenze.
+            // Modul überschreitet allein bereits die LP-Obergrenze.
             if (modul.getEcts() > maximaleLp) {
-                begruendung = "Das Modul benötigt "
-                + modul.getEcts()
-                + " LP und überschreitet die gewählte "
-                + "LP-Obergrenze von "
-                + maximaleLp
-                + " LP.";
-            } else {
-                begruendung = "Innerhalb des Planungszeitraums war "
-                + "kein geeignetes Semester mit ausreichender "
-                + "LP-Kapazität verfügbar.";
+
+                gruende.add(
+                    "Das Modul benötigt "
+                    + modul.getEcts()
+                    + " LP und überschreitet die LP-Obergrenze von "
+                    + maximaleLp + " LP."
+                );
+            }
+
+            // Voraussetzungen anhand aller bisherigen Planungen prüfen.
+            List<Voraussetzung> voraussetzungen =
+            voraussetzungsService.pruefeModulImSemester(
+                modul,
+                grundlage.studienbeginn(),
+                pruefsemester,
+                grundlage.bestandeneModule(),
+                planBisHorizont,
+                regeln
+            );
+
+            // Fehlende notwendige Voraussetzungen als Gründe übernehmen.
+            for (Voraussetzung v : voraussetzungsService
+                .ermittleFehlendeNotwendigeVoraussetzungen(voraussetzungen)
+            ){
+
+                gruende.add(
+                    voraussetzungsService.erstelleHinweis(
+                        modul.getId(),
+                        pruefsemester,
+                        v
+                    ).begruendung()
+                );
+            }
+
+            // Allgemeine Begründung, falls kein spezifischer Grund vorliegt.
+            if (gruende.isEmpty()) {
+
+                gruende.add(
+                    "Innerhalb des Planungszeitraums war kein "
+                    + "geeignetes Semester mit ausreichender "
+                    + "LP-Kapazität verfügbar."
+                );
             }
 
             nichtEinplanbareModule.add(
                 new NichtEinplanbaresModul(
-                    modul, List.of(begruendung)
+                    modul, gruende
                 )
             );
         }
