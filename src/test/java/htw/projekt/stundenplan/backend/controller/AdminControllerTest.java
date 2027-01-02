@@ -11,6 +11,10 @@ import htw.projekt.stundenplan.backend.dto.BenutzerkontoResponse;
 import htw.projekt.stundenplan.backend.enums.Rolle;
 import htw.projekt.stundenplan.backend.service.BenutzerkontoService;
 import htw.projekt.stundenplan.backend.service.ProfessorService;
+import htw.projekt.stundenplan.backend.dto.ProfessorCreateResponse;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.http.MediaType;
 
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -18,8 +22,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * Funktion:
- * Testet die Schnittstelle zum Abrufen bestehender
- * Benutzerkonten im Admin-Bereich.
+ * Testet das Abrufen bestehender Benutzerkonten
+ * und die Erstellung neuer Professorenkonten im Admin-Bereich.
  *
  * @author Nicole Eisner
  */
@@ -27,12 +31,12 @@ class AdminControllerTest {
 
     private MockMvc mockMvc;
     private BenutzerkontoService benutzerkontoService;
+    private ProfessorService professorService;
 
     // 1. Testumgebung vorbereiten
     @BeforeEach
     void setUp() {
-        ProfessorService professorService =
-                mock(ProfessorService.class);
+        professorService = mock(ProfessorService.class);
 
         benutzerkontoService =
                 mock(BenutzerkontoService.class);
@@ -134,5 +138,75 @@ class AdminControllerTest {
         mockMvc.perform(get("/api/admin/accounts"))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Cache-Control", "no-store"));
+    }
+
+        // 6. Gültige Hochschul-E-Mail-Adressen akzeptieren
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "professor@htw-berlin.de",
+            "PROFESSOR@HTW-BERLIN.DE"
+    })
+    void sollteGueltigeProfessorenkontenErstellen(String email) throws Exception {
+
+        when(professorService.createProfessor(any()))
+                .thenReturn(new ProfessorCreateResponse(
+                        1L, "TestPasswort123!"
+                ));
+
+        mockMvc.perform(post("/api/admin/professors")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {
+                            "name": "Test Professor",
+                            "email": "%s"
+                        }
+                        """.formatted(email)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(1))
+                .andExpect(jsonPath("$.initialPassword").value("TestPasswort123!"))
+                .andExpect(header().string("Cache-Control", "no-store"));
+
+        verify(professorService).createProfessor(any());
+    }
+
+    // 7. Ungültige E-Mail-Adressen ablehnen
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "professor@student.htw-berlin.de",
+            "professor@gmail.com",
+            "professor@htw-berlin.de.com",
+            "ungueltige-email",
+            ""
+    })
+    void sollteUngueltigeEmailAdressenAblehnen(String email) throws Exception {
+
+        mockMvc.perform(post("/api/admin/professors")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {
+                            "name": "Test Professor",
+                            "email": "%s"
+                        }
+                        """.formatted(email)))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(professorService);
+    }
+
+    // 8. Kontoerstellung ohne Namen verhindern
+    @Test
+    void sollteLeerenNamenAblehnen() throws Exception {
+
+        mockMvc.perform(post("/api/admin/professors")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {
+                            "name": "",
+                            "email": "professor@htw-berlin.de"
+                        }
+                        """))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(professorService);
     }
 }

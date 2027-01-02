@@ -18,6 +18,7 @@ import htw.projekt.stundenplan.backend.repository.BenutzerkontoRepository;
 import htw.projekt.stundenplan.backend.util.PasswordGenerator;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 /**
@@ -60,7 +61,7 @@ class ProfessorServiceImplTest {
         ProfessorCreateRequest request = new ProfessorCreateRequest();
 
         request.setName("Test Professor");
-        request.setEmail("professor@example.com");
+        request.setEmail("professor@htw-berlin.de");
 
         return request;
     }
@@ -72,7 +73,7 @@ class ProfessorServiceImplTest {
         when(passwordGenerator.generatePassword())
                 .thenReturn(TESTPASSWORT);
 
-        when(benutzerkontoRepository.findByEmail("professor@example.com"))
+        when(benutzerkontoRepository.findByEmailIgnoreCase("professor@htw-berlin.de"))
                 .thenReturn(Optional.empty());
 
         // Gespeichertes Konto simulieren
@@ -122,8 +123,8 @@ class ProfessorServiceImplTest {
 
         Benutzerkonto vorhandenesKonto = mock(Benutzerkonto.class);
 
-        when(benutzerkontoRepository.findByEmail("professor@example.com"))
-                .thenReturn(Optional.of(vorhandenesKonto));
+        when(benutzerkontoRepository.findByEmailIgnoreCase("professor@htw-berlin.de"))
+        .thenReturn(Optional.of(vorhandenesKonto));
 
         ResponseStatusException exception = assertThrows(
                 ResponseStatusException.class,
@@ -134,6 +135,32 @@ class ProfessorServiceImplTest {
         assertEquals(HttpStatus.CONFLICT, exception.getStatusCode());
 
         // Es darf kein Passwort generiert und kein Konto gespeichert werden
+        verify(passwordGenerator, never()).generatePassword();
+        verify(benutzerkontoRepository, never()).save(any());
+    }
+
+        // Prüft, dass auch großgeschriebene E-Mail-Adressen als Duplikate erkannt werden
+    @Test
+    void doppelteEmailMitGrossbuchstabenWirdAbgelehnt() {
+
+        ProfessorCreateRequest request = erstelleAnfrage();
+        request.setEmail("PROFESSOR@HTW-BERLIN.DE");
+
+        Benutzerkonto vorhandenesKonto = mock(Benutzerkonto.class);
+
+        when(benutzerkontoRepository.findByEmailIgnoreCase("professor@htw-berlin.de"))
+                .thenReturn(Optional.of(vorhandenesKonto));
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> professorService.createProfessor(request)
+        );
+
+        assertEquals(HttpStatus.CONFLICT, exception.getStatusCode());
+
+        verify(benutzerkontoRepository)
+                .findByEmailIgnoreCase("professor@htw-berlin.de");
+
         verify(passwordGenerator, never()).generatePassword();
         verify(benutzerkontoRepository, never()).save(any());
     }
